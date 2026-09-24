@@ -109,8 +109,8 @@ def login(
     key="netguard_session",
     value=token,
     httponly=True,
-    secure=False,
-    samesite="lax",
+    secure=True,
+    samesite="none",
     max_age=60 * 60 * 24 * 7,
     path="/"
 )
