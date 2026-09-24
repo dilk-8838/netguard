@@ -1,0 +1,25 @@
+# Frontend dependencies
+frontend/node_modules/
+
+# Frontend build files
+frontend/dist/
+frontend/build/
+
+# Environment files
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# IDE files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# NetGuard local uploaded configurations
+backend/storage/
+
+# TypeScript generated files
+*.tsbuildinfo
