@@ -134,17 +134,21 @@ def get_current_user(
         netguard_session.encode()
     ).hexdigest()
 
-    user_session = (
-        db.query(UserSession)
+    session_row = (
+        db.query(UserSession, User)
+        .join(User, User.id == UserSession.user_id)
         .filter(UserSession.token_hash == token_hash)
         .first()
     )
 
-    if not user_session:
+    if not session_row:
         raise HTTPException(
             status_code=401,
             detail="Invalid session."
         )
+
+    user_session, user = session_row
+    now = datetime.utcnow()
 
     if user_session.revoked_at is not None:
         raise HTTPException(
@@ -152,26 +156,26 @@ def get_current_user(
             detail="Session has been revoked."
         )
 
-    if user_session.expires_at <= datetime.utcnow():
+    if user_session.expires_at <= now:
         raise HTTPException(
             status_code=401,
             detail="Session has expired."
         )
 
-    user = (
-        db.query(User)
-        .filter(User.id == user_session.user_id)
-        .first()
-    )
-
-    if not user or not user.is_active:
+    if not user.is_active:
         raise HTTPException(
             status_code=401,
             detail="User account is inactive."
         )
 
-    user_session.last_used_at = datetime.utcnow()
-    db.commit()
+    # Avoid a database write on every authenticated API request.
+    # Refresh session activity at most once every five minutes.
+    if (
+        user_session.last_used_at is None
+        or user_session.last_used_at <= now - timedelta(minutes=5)
+    ):
+        user_session.last_used_at = now
+        db.commit()
 
     return user
 
