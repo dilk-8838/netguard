@@ -1,4 +1,6 @@
 from datetime import datetime
+import hashlib
+import json
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
@@ -26,6 +28,30 @@ ALLOWED_AI_MODES = {
 }
 
 AI_EXPLANATION_CACHE = {}
+
+AI_CACHE_VERSION = "v1"
+
+
+def build_ai_cache_fingerprint(
+    finding_data: dict,
+    selected_mode: str
+) -> str:
+    payload = {
+        "mode": selected_mode,
+        "version": AI_CACHE_VERSION,
+        "finding": finding_data
+    }
+
+    serialized = json.dumps(
+        payload,
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str
+    )
+
+    return hashlib.sha256(
+        serialized.encode("utf-8")
+    ).hexdigest()
 
 def get_db():
     db = SessionLocal()
@@ -620,18 +646,17 @@ def get_finding_ai_analysis(
         "remediation": finding.remediation
     }
 
-    cache_key = (
-        scan.id,
-        finding.id,
-        selected_mode,
-        finding.rule_id,
-        finding.title,
-        finding.description,
-        finding.severity,
-        finding.evidence,
-        finding.remediation
+    cache_fingerprint = build_ai_cache_fingerprint(
+        finding_data,
+        selected_mode
     )
 
+    cache_key = (
+        finding.id,
+        cache_fingerprint
+    )
+
+    # Layer 1: in-memory cache
     cached_explanation = AI_EXPLANATION_CACHE.get(cache_key)
 
     if cached_explanation is not None:
@@ -642,9 +667,41 @@ def get_finding_ai_analysis(
             "rule_id": finding.rule_id,
             "ai_mode": selected_mode,
             "cached": True,
+            "cache_source": "memory",
             "analysis": cached_explanation
         }
 
+    # Layer 2: persistent PostgreSQL cache
+    persistent_cache_valid = (
+        finding.ai_analysis_cache is not None
+        and finding.ai_cache_mode == selected_mode
+        and finding.ai_cache_version == AI_CACHE_VERSION
+        and finding.ai_cache_fingerprint == cache_fingerprint
+    )
+
+    if persistent_cache_valid:
+        try:
+            persistent_explanation = json.loads(
+                finding.ai_analysis_cache
+            )
+        except (TypeError, ValueError):
+            persistent_explanation = None
+
+        if isinstance(persistent_explanation, dict):
+            AI_EXPLANATION_CACHE[cache_key] = persistent_explanation
+
+            return {
+                "scan_id": scan.id,
+                "scan_number": scan.user_scan_number,
+                "finding_id": finding.id,
+                "rule_id": finding.rule_id,
+                "ai_mode": selected_mode,
+                "cached": True,
+                "cache_source": "database",
+                "analysis": persistent_explanation
+            }
+
+    # Layer 3: generate with AI provider
     if selected_mode == "NVIDIA NIM":
         from app.services.nvidia_ai_service import (
             generate_nvidia_finding_explanation
@@ -669,6 +726,22 @@ def get_finding_ai_analysis(
             detail="Invalid AI mode stored for this scan."
         )
 
+    # Save persistently in PostgreSQL
+    finding.ai_analysis_cache = json.dumps(
+        explanation,
+        ensure_ascii=False
+    )
+    finding.ai_cache_mode = selected_mode
+    finding.ai_cache_version = AI_CACHE_VERSION
+    finding.ai_cache_fingerprint = cache_fingerprint
+    finding.ai_cached_at = datetime.utcnow()
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    # Also populate the fast in-memory cache
     AI_EXPLANATION_CACHE[cache_key] = explanation
 
     return {
@@ -678,6 +751,7 @@ def get_finding_ai_analysis(
         "rule_id": finding.rule_id,
         "ai_mode": selected_mode,
         "cached": False,
+        "cache_source": "ai",
         "analysis": explanation
     }
 
