@@ -3,11 +3,12 @@ export type FindingStatus='Open'|'In Progress'|'Resolved';
 export interface User { id:number; full_name:string; email:string }
 export interface Configuration { id?:number; configuration_id?:number; filename:string; file_size:number; file_hash?:string; detected_vendor?:string; selected_vendor?:string|null;vendor?: string; created_at?:string }
 export interface Finding { finding_id:number; rule_id:string; title:string; description:string; severity:string; category?:string; framework?:string; control?:string; evidence?:string; remediation?:string; status:FindingStatus; created_at?:string }
-export interface Scan { scan_id:number; status:string; ai_mode:AIMode; risk_score?:number; compliance_score?:number; total_findings?:number; high_findings?:number; medium_findings?:number; low_findings?:number; started_at?:string; completed_at?:string; configuration?:{configuration_id:number;vendor?:string;device_name?:string;device_role?:string}|null; error_message?:string }
+export interface Scan { scan_id:number; scan_number:number; status:string; ai_mode:AIMode; risk_score?:number; compliance_score?:number; total_findings?:number; high_findings?:number; medium_findings?:number; low_findings?:number; started_at?:string; completed_at?:string; configuration?:{configuration_id:number;vendor?:string;device_name?:string;device_role?:string}|null; error_message?:string }
 export interface Dashboard { total_scans:number; total_findings:number; high_findings:number; latest_scan:Scan|null }
-export interface Report { report:{scan_id:number;status:string;ai_mode:AIMode;generated_at:string}; configuration:Configuration|null; scores:{risk_score:number;compliance_score:number}; summary:{total_findings:number;high_findings:number;medium_findings:number;low_findings:number}; severity_summary:Record<string,number>; category_summary:Record<string,number>; findings:Finding[] }
+export interface Report { report:{scan_id:number;status:string; scan_number:number; ai_mode:AIMode;generated_at:string}; configuration:Configuration|null; scores:{risk_score:number;compliance_score:number}; summary:{total_findings:number;high_findings:number;medium_findings:number;low_findings:number}; severity_summary:Record<string,number>; category_summary:Record<string,number>; findings:Finding[] }
 export interface AIResult {
   scan_id: number;
+  scan_number:number;
   status: string;
   ai_mode: AIMode;
   total_findings: number;

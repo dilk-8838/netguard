@@ -21,6 +21,11 @@ class Scan(Base):
         index=True
     )
 
+    user_scan_number: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False
+    )
+
     status: Mapped[str] = mapped_column(
         String(30),
         default="Pending"

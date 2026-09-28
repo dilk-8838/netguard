@@ -120,6 +120,7 @@ def create_scan(
         return {
             "message": "Scan completed successfully.",
             "scan_id": scan.id,
+            "scan_number": scan.user_scan_number,
             "configuration_id": configuration.id,
             "vendor": configuration.detected_vendor,
             "status": scan.status,
@@ -174,6 +175,7 @@ def get_scans(
     return [
     {
         "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
         "status": scan.status,
         "ai_mode": scan.ai_mode,
         "risk_score": scan.risk_score,
@@ -289,6 +291,7 @@ def get_dashboard_summary(
         "latest_scan": (
             {
                 "scan_id": latest_scan.id,
+                "scan_number": latest_scan.user_scan_number,
                 "status": latest_scan.status,
                 "risk_score": latest_scan.risk_score,
                 "compliance_score": latest_scan.compliance_score,
@@ -339,6 +342,7 @@ def get_scan(
 
     return {
         "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
         "status": scan.status,
         "ai_mode": scan.ai_mode,
         "risk_score": scan.risk_score,
@@ -441,6 +445,7 @@ def get_scan_report(
     return {
         "report": {
             "scan_id": scan.id,
+            "scan_number": scan.user_scan_number,
             "status": scan.status,
             "ai_mode": scan.ai_mode,
             "generated_at": datetime.utcnow(),
@@ -643,6 +648,7 @@ def get_ai_analysis(
 
     return {
         "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
         "status": scan.status,
         "ai_mode": selected_mode,
         "total_findings": len(findings),
