@@ -25,6 +25,7 @@ ALLOWED_AI_MODES = {
     "NVIDIA NIM"
 }
 
+AI_EXPLANATION_CACHE = {}
 
 def get_db():
     db = SessionLocal()
@@ -565,6 +566,119 @@ def update_finding_status(
         "finding_id": finding.id,
         "scan_id": scan.id,
         "status": finding.status
+    }
+
+
+@router.get("/{scan_id}/findings/{finding_id}/ai")
+def get_finding_ai_analysis(
+    scan_id: int,
+    finding_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    scan = (
+        db.query(Scan)
+        .filter(
+            Scan.id == scan_id,
+            Scan.user_id == current_user.id
+        )
+        .first()
+    )
+
+    if not scan:
+        raise HTTPException(
+            status_code=404,
+            detail="Scan not found."
+        )
+
+    finding = (
+        db.query(Finding)
+        .filter(
+            Finding.id == finding_id,
+            Finding.scan_id == scan.id
+        )
+        .first()
+    )
+
+    if not finding:
+        raise HTTPException(
+            status_code=404,
+            detail="Finding not found."
+        )
+
+    selected_mode = scan.ai_mode
+
+    if selected_mode == "None":
+        selected_mode = "Local Llama"
+
+    finding_data = {
+        "rule_id": finding.rule_id,
+        "title": finding.title,
+        "description": finding.description,
+        "severity": finding.severity,
+        "evidence": finding.evidence,
+        "remediation": finding.remediation
+    }
+
+    cache_key = (
+        scan.id,
+        finding.id,
+        selected_mode,
+        finding.rule_id,
+        finding.title,
+        finding.description,
+        finding.severity,
+        finding.evidence,
+        finding.remediation
+    )
+
+    cached_explanation = AI_EXPLANATION_CACHE.get(cache_key)
+
+    if cached_explanation is not None:
+        return {
+            "scan_id": scan.id,
+            "scan_number": scan.user_scan_number,
+            "finding_id": finding.id,
+            "rule_id": finding.rule_id,
+            "ai_mode": selected_mode,
+            "cached": True,
+            "analysis": cached_explanation
+        }
+
+    if selected_mode == "NVIDIA NIM":
+        from app.services.nvidia_ai_service import (
+            generate_nvidia_finding_explanation
+        )
+
+        explanation = generate_nvidia_finding_explanation(
+            finding_data
+        )
+
+    elif selected_mode == "Local Llama":
+        from app.services.local_ai_service import (
+            generate_local_finding_explanation
+        )
+
+        explanation = generate_local_finding_explanation(
+            finding_data
+        )
+
+    else:
+        raise HTTPException(
+            status_code=500,
+            detail="Invalid AI mode stored for this scan."
+        )
+
+    AI_EXPLANATION_CACHE[cache_key] = explanation
+
+    return {
+        "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
+        "finding_id": finding.id,
+        "rule_id": finding.rule_id,
+        "ai_mode": selected_mode,
+        "cached": False,
+        "analysis": explanation
     }
 
 # NETGUARD AI - FINDING EXPLANATION
