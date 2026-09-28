@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
@@ -255,36 +256,36 @@ def get_dashboard_summary(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    scans = (
-        db.query(Scan)
+    summary = (
+        db.query(
+            func.count(Scan.id).label("total_scans"),
+            func.coalesce(
+                func.sum(Scan.total_findings),
+                0
+            ).label("total_findings"),
+            func.coalesce(
+                func.sum(Scan.high_findings),
+                0
+            ).label("high_findings")
+        )
         .filter(Scan.user_id == current_user.id)
+        .one()
+    )
+
+    latest_scan = (
+        db.query(Scan)
+        .filter(
+            Scan.user_id == current_user.id,
+            Scan.status == "Completed"
+        )
         .order_by(Scan.id.desc())
-        .all()
+        .first()
     )
-
-    total_scans = len(scans)
-
-    completed_scans = [
-        scan for scan in scans
-        if scan.status == "Completed"
-    ]
-
-    total_findings = sum(
-        scan.total_findings or 0
-        for scan in scans
-    )
-
-    high_findings = sum(
-        scan.high_findings or 0
-        for scan in scans
-    )
-
-    latest_scan = completed_scans[0] if completed_scans else None
 
     return {
-        "total_scans": total_scans,
-        "total_findings": total_findings,
-        "high_findings": high_findings,
+        "total_scans": summary.total_scans,
+        "total_findings": summary.total_findings,
+        "high_findings": summary.high_findings,
         "latest_scan": (
             {
                 "scan_id": latest_scan.id,
@@ -301,7 +302,6 @@ def get_dashboard_summary(
             else None
         )
     }
-
 # GET SINGLE SCAN
 @router.get("/{scan_id}")
 def get_scan(
