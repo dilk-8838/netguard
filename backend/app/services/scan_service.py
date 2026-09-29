@@ -11,10 +11,15 @@ from app.scanner.scoring import calculate_scores
 
 
 def read_configuration(configuration: Configuration) -> str:
+    # New uploads are persisted in the database so they survive Render's
+    # ephemeral filesystem. Keep the file path as a compatibility fallback.
+    if configuration.config_text:
+        return configuration.config_text
+
     if not os.path.exists(configuration.storage_path):
         raise HTTPException(
-            status_code=404,
-            detail="Configuration file could not be found."
+            status_code=410,
+            detail="This uploaded configuration is no longer available. Please upload the file again."
         )
 
     try:
