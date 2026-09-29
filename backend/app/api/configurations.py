@@ -113,6 +113,7 @@ async def upload_configuration(
     storage_path=storage_path,
     file_hash=file_hash,
     file_size=len(file_content),
+    config_text=config_text,
     detected_vendor=detected_vendor
 )
 
@@ -143,6 +144,16 @@ def get_configurations(
         .all()
     )
 
+    # Old rows may point to files lost from an ephemeral application
+    # filesystem. Keep them for scan history, but do not offer them as
+    # reusable configurations unless their content is still available.
+    available_configurations = [
+        configuration
+        for configuration in configurations
+        if configuration.config_text
+        or os.path.exists(configuration.storage_path)
+    ]
+
     return [
         {
             "id": configuration.id,
@@ -152,7 +163,7 @@ def get_configurations(
             "selected_vendor": configuration.selected_vendor,
             "created_at": configuration.created_at
         }
-        for configuration in configurations
+        for configuration in available_configurations
     ]
 
 @router.get("/{configuration_id}")
