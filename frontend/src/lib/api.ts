@@ -31,6 +31,8 @@ export interface FindingAIResult {
   finding_id: number;
   rule_id: string;
   ai_mode: AIMode;
+  cached?: boolean;
+  cache_source?: 'memory' | 'database' | 'ai' | string;
   analysis: {
     title: string;
     severity: string;
