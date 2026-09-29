@@ -79,3 +79,12 @@ export function displayValue(value: unknown, empty = '—'): string {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   return empty;
 }
+
+
+export async function withMinDelay<T>(promise: Promise<T>, minimumMs = 700): Promise<T> {
+  const [result] = await Promise.all([
+    promise,
+    new Promise<void>((resolve) => window.setTimeout(resolve, minimumMs)),
+  ]);
+  return result;
+}
