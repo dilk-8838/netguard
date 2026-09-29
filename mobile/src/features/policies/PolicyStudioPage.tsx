@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client';
 import { loadPolicyPacks, savePolicyPacks } from '../../api/policyStore';
 import type { PolicyEvaluationResult, PolicyPack, ScanRecord, Severity } from '../../api/types';
-import { displayValue, EmptyState, ErrorState, Field, LoadingState, PageHeader, Panel, SeverityBadge } from '../../components/ui';
+import { displayValue, EmptyState, ErrorState, Field, LoadingState, PageHeader, Panel, SeverityBadge, withMinDelay } from '../../components/ui';
 
 interface ControlDefinition { rule_id: string; title: string; severity: Severity; category: string }
 const controls: ControlDefinition[] = [
@@ -74,7 +74,7 @@ export function PolicyStudioPage({ mode = 'list' }: { mode?: 'list' | 'new' | 'e
     if (!targetPack || !scanId) return;
     setLoading(true); setError(null); setResult(null);
     try {
-      const evaluation = await api.evaluatePolicy(scanId, { policy_name: targetPack.name, rule_ids: targetPack.rule_ids });
+      const evaluation = await withMinDelay(api.evaluatePolicy(scanId, { policy_name: targetPack.name, rule_ids: targetPack.rule_ids }), 700);
       if (!evaluation || !Array.isArray(evaluation.results)) throw new Error('The policy evaluation response did not include the documented results[] array.');
       setResult(evaluation);
     }
