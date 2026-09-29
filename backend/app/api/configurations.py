@@ -87,6 +87,16 @@ async def upload_configuration(
     detected_vendor = vendor_result["vendor"]
     os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+    existing_configuration = (
+        db.query(Configuration)
+        .filter(
+            Configuration.user_id == current_user.id,
+            Configuration.file_hash == file_hash
+        )
+        .order_by(Configuration.created_at.desc())
+        .first()
+    )
+
     stored_filename = f"{uuid.uuid4().hex}{extension}"
     storage_path = os.path.join(
         UPLOAD_DIR,
@@ -107,17 +117,25 @@ async def upload_configuration(
     with open(storage_path, "wb") as stored_file:
         stored_file.write(file_content)
 
-    configuration = Configuration(
-    user_id=current_user.id,
-    filename=original_filename,
-    storage_path=storage_path,
-    file_hash=file_hash,
-    file_size=len(file_content),
-    config_text=config_text,
-    detected_vendor=detected_vendor
-)
+    if existing_configuration:
+        configuration = existing_configuration
+        configuration.filename = original_filename
+        configuration.storage_path = storage_path
+        configuration.file_size = len(file_content)
+        configuration.config_text = config_text
+        configuration.detected_vendor = detected_vendor
+    else:
+        configuration = Configuration(
+            user_id=current_user.id,
+            filename=original_filename,
+            storage_path=storage_path,
+            file_hash=file_hash,
+            file_size=len(file_content),
+            config_text=config_text,
+            detected_vendor=detected_vendor
+        )
+        db.add(configuration)
 
-    db.add(configuration)
     db.commit()
     db.refresh(configuration)
 
@@ -147,12 +165,23 @@ def get_configurations(
     # Old rows may point to files lost from an ephemeral application
     # filesystem. Keep them for scan history, but do not offer them as
     # reusable configurations unless their content is still available.
-    available_configurations = [
-        configuration
-        for configuration in configurations
-        if configuration.config_text
-        or os.path.exists(configuration.storage_path)
-    ]
+    available_configurations = []
+    seen_hashes = set()
+
+    for configuration in configurations:
+        content_available = (
+            bool(configuration.config_text)
+            or os.path.exists(configuration.storage_path)
+        )
+
+        if not content_available:
+            continue
+
+        if configuration.file_hash in seen_hashes:
+            continue
+
+        seen_hashes.add(configuration.file_hash)
+        available_configurations.append(configuration)
 
     return [
         {
