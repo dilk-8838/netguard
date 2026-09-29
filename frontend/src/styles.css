@@ -368,3 +368,127 @@ html[data-reduced-motion="true"] .dashboard-metric,
 html[data-reduced-motion="true"] .ai-card,
 html[data-reduced-motion="true"] .simulation-result,
 html[data-reduced-motion="true"] .finding-body{animation:none!important}
+
+
+/* =========================================================
+   RESULTS / FINDINGS / INTELLIGENCE POLISH
+   ========================================================= */
+
+.scan-result-metrics .metric,
+.simulation-result .metric,
+.policy-evaluation-panel .metric{
+  animation:card-enter .28s ease both;
+}
+.scan-result-metrics .metric:nth-child(2),
+.simulation-result .metric:nth-child(2){animation-delay:.04s}
+.scan-result-metrics .metric:nth-child(3),
+.simulation-result .metric:nth-child(3){animation-delay:.08s}
+.scan-result-metrics .metric:nth-child(4),
+.simulation-result .metric:nth-child(4){animation-delay:.12s}
+
+.finding.severity-high{border-left:3px solid rgba(239,106,91,.72)}
+.finding.severity-medium{border-left:3px solid rgba(240,189,105,.62)}
+.finding.severity-low{border-left:3px solid rgba(99,216,164,.55)}
+.finding.severity-high:hover{border-color:#5b3a42;border-left-color:var(--red)}
+.finding.severity-medium:hover{border-left-color:var(--yellow)}
+.finding.severity-low:hover{border-left-color:var(--lime)}
+
+.finding-actions select:disabled{filter:saturate(.65)}
+.finding-actions select{
+  transition:border-color .16s ease,background .16s ease,box-shadow .16s ease;
+}
+.finding-actions select:focus{
+  border-color:#476581;
+  box-shadow:0 0 0 3px rgba(98,167,255,.08);
+}
+
+.ai-section{
+  transition:border-color .18s ease,background .18s ease,transform .18s ease;
+}
+.ai-section:hover{
+  border-left-color:#4e718e;
+  background:#0f1b29;
+}
+.ai-card>button.primary{
+  margin-top:4px;
+}
+
+.remediation-card{
+  position:relative;
+  overflow:hidden;
+}
+.remediation-card::before{
+  content:'';
+  position:absolute;
+  inset:0 auto 0 0;
+  width:3px;
+  background:linear-gradient(180deg,var(--lime),rgba(99,216,164,.08));
+}
+.remediation-progress{
+  height:4px;
+  margin:14px 0 18px;
+  border-radius:999px;
+  overflow:hidden;
+  background:#1a2b3a;
+}
+.remediation-progress span{
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:linear-gradient(90deg,#4cae87,var(--lime));
+  transition:width .28s cubic-bezier(.2,.75,.3,1);
+}
+.remediation-progress-meta strong{color:var(--lime)!important}
+.remediation-card .modal-actions{
+  position:sticky;
+  bottom:-19px;
+  z-index:2;
+  margin:20px -19px -19px;
+  padding:14px 19px;
+  background:rgba(15,24,38,.94);
+  border-top:1px solid var(--line);
+  backdrop-filter:blur(12px);
+}
+
+.sim-layout>.panel,
+.simulation-result>.panel,
+.table-wrap,
+.policy-card{
+  animation:card-enter .28s ease both;
+}
+.sim-banner{
+  animation:card-enter .26s ease both;
+}
+.diff pre{
+  max-height:420px;
+  line-height:1.65;
+}
+
+.toolbar select{
+  transition:border-color .16s ease,background .16s ease,box-shadow .16s ease;
+}
+.toolbar select:hover{border-color:#405975}
+.toolbar select:focus{
+  outline:none;
+  border-color:#52749a;
+  box-shadow:0 0 0 3px rgba(98,167,255,.08);
+}
+
+.table-wrap tbody tr{
+  transition:background .16s ease,transform .16s ease;
+}
+.table-wrap tbody tr:hover{
+  background:#152238;
+}
+
+@media(max-width:700px){
+  .remediation-card .modal-actions{
+    position:static;
+    margin:20px 0 0;
+    padding:14px 0 0;
+    background:transparent;
+    border-top:1px solid var(--line);
+    backdrop-filter:none;
+    flex-wrap:wrap;
+  }
+}
