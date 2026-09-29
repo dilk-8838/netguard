@@ -5,6 +5,7 @@ from sqlalchemy import text
 
 from app.core.rate_limit import is_rate_limited
 from app.core.database import Base, engine
+from app.core.config import settings
 from app.models.user import User
 from app.models.session import Session
 from app.models.configuration import Configuration
@@ -26,15 +27,23 @@ app = FastAPI(
     version="1.0.0"
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
+default_cors_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-    "https://netguard-ivory.vercel.app"
-],
+    "https://netguard-ivory.vercel.app",
+]
+
+extra_cors_origins = [
+    origin.strip()
+    for origin in settings.cors_origins.split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(dict.fromkeys(default_cors_origins + extra_cors_origins)),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
