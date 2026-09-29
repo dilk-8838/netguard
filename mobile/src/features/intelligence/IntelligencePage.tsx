@@ -3,7 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Brain, CircleCheck, CircleX, ShieldAlert 
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { FindingAiResponse, FindingRecord, ScanRecord } from '../../api/types';
-import { displayValue, EmptyState, ErrorState, LoadingState, PageHeader, Panel, SeverityBadge } from '../../components/ui';
+import { displayValue, EmptyState, ErrorState, LoadingState, PageHeader, Panel, SeverityBadge, withMinDelay } from '../../components/ui';
 import { comparableDevice, findingKey, historySummary, scanIdentity, type HistoricalEntry } from '../historyContext';
 
 interface HistoryState { entries: HistoricalEntry[]; unavailable?: string }
@@ -86,7 +86,7 @@ export function IntelligencePage() {
     setAi(null); setHistory(null);
     if (!scanId || !findingId) return () => { active = false; };
     setAiLoading(true);
-    api.getFindingAi(scanId, findingId).then((response) => { if (active) setAi(response); })
+    withMinDelay(api.getFindingAi(scanId, findingId), 900).then((response) => { if (active) setAi(response); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'AI explanation could not be loaded.'); })
       .finally(() => { if (active) setAiLoading(false); });
     return () => { active = false; };
@@ -149,8 +149,12 @@ export function IntelligencePage() {
         <p className="scan-context-line"><span>Scan #{displayValue(selectedScan?.scan_number)}</span><span>{displayValue(selectedScan?.device_name, 'Device name unavailable')}</span></p>
         <div className="deterministic-label"><ShieldAlert size={14} /> NetGuard detected this finding</div>
       </Panel>
-      {aiLoading && <LoadingState label="Loading AI explanation…" />}
+      {aiLoading && <div className="ai-processing-state"><div className="ai-processing-orbit"><Brain size={19} /><span /><span /></div><div><strong>Preparing explanation</strong><small>Grounding the response in the deterministic finding and its evidence…</small></div></div>}
       {ai && analysis && <>
+        <div className="analysis-origin">
+          <span>{ai.cached ? 'Cached explanation' : 'Generated explanation'}</span>
+          <strong>{ai.cached ? (ai.cache_source || 'saved analysis') : (ai.ai_mode || 'AI provider')}</strong>
+        </div>
         <Panel className="explanation-card"><div className="explanation-heading"><Brain size={17} /><span>WHAT IS WRONG</span></div><p>{displayValue(analysis.what_is_wrong, 'This section was not returned by the AI endpoint.')}</p></Panel>
         <Panel className="explanation-card"><div className="explanation-heading"><Brain size={17} /><span>WHY IT MATTERS</span></div><p>{displayValue(sections['WHY IT MATTERS'], 'No separate “Why it matters” section was returned.')}</p></Panel>
         <Panel className="explanation-card"><div className="explanation-heading"><Brain size={17} /><span>RECOMMENDED FIX</span></div>{Array.isArray(remediation) ? <ul>{remediation.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p>{displayValue(remediation, 'No remediation was returned.')}</p>}</Panel>
