@@ -47,9 +47,19 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
     throw new ApiError('Could not reach the NetGuard API. Check the configured API address and connection.');
   }
   if (!response.ok) {
-    const message = response.status === 401
+    let message = response.status === 401
       ? 'Your session is not authenticated.'
       : `The NetGuard API returned HTTP ${response.status}.`;
+
+    try {
+      const payload = await response.clone().json() as { detail?: unknown };
+      if (typeof payload.detail === 'string' && payload.detail.trim()) {
+        message = payload.detail;
+      }
+    } catch {
+      // Keep the status-based fallback when the response has no JSON detail.
+    }
+
     throw new ApiError(message, response.status);
   }
   if (response.status === 204) return undefined as T;
