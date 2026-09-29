@@ -1,16 +1,23 @@
 import {useEffect,useRef,useState} from 'react';
 import {BrowserRouter,useNavigate,useLocation,useParams,Routes,Route,NavLink,Navigate} from 'react-router-dom';
-import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff} from 'lucide-react';
-import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,Scan,AIResult,Simulation,errorMessage,type User} from './lib/api';
+import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff,GitCompareArrows,SlidersHorizontal,Pencil,
+Trash2} from 'lucide-react';
+import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,PolicyEvaluation,Scan,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
 import './styles.css';
 
+
 const fmt=(v?:string|number)=>v===undefined||v===null?'—':typeof v==='number'?v.toLocaleString():new Date(v).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
+async function withMinDelay<T>(promise:Promise<T>,minimumMs=700):Promise<T>{const [result]=await Promise.all([promise,new Promise<void>(resolve=>window.setTimeout(resolve,minimumMs))]);return result}
  type Theme="dark"|"light"|"system"; function applyTheme(theme:Theme){const resolved=theme==="system"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):theme;document.documentElement.dataset.theme=resolved;document.documentElement.dataset.themePreference=theme}
 function Badge({children,tone='neutral'}:{children:React.ReactNode;tone?:string}){return <span className={`badge ${tone.toLowerCase().replace(/ /g,'-')}`}>{children}</span>}
 function Score({label,value,accent}:{label:string;value?:number;accent:string}){return <div className="score"><div className="score-ring" style={{'--score':`${value??0}%`,'--accent':accent} as React.CSSProperties}><strong>{value??'—'}</strong><span>/100</span></div><div><b>{label}</b><small>Backend verified metric</small></div></div>}
 function Empty({title,body='Nothing to show here yet.'}:{title:string;body?:string}){return <div className="empty"><ShieldCheck size={28}/><h3>{title}</h3><p>{body}</p></div>}
 function ErrorBox({message}:{message:string}){return <div className="error"><AlertTriangle size={18}/>{message}</div>}
-function Shell({user,onLogout,children}:{user:User;onLogout:()=>Promise<void>;children:React.ReactNode}){const [open,setOpen]=useState(false);const [accountOpen,setAccountOpen]=useState(false);const [logoutOpen,setLogoutOpen]=useState(false);const [logoutError,setLogoutError]=useState('');const accountRef=useRef<HTMLDivElement>(null);const nav=useNavigate();const location=useLocation();const initials=user.full_name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();useEffect(()=>{const close=(e:MouseEvent)=>{if(accountRef.current&&!accountRef.current.contains(e.target as Node))setAccountOpen(false)};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){setAccountOpen(false);setLogoutOpen(false)}};document.addEventListener('mousedown',close);document.addEventListener('keydown',esc);return()=>{document.removeEventListener('mousedown',close);document.removeEventListener('keydown',esc)}},[]);const navItems=[['MAIN','/dashboard','Dashboard',LayoutDashboard],['','/upload','Upload Configuration',UploadCloud],['','/findings','Findings',Search],['','/reports','Reports',FileText],['','/history','History',History],['SECURITY INTELLIGENCE','/simulator','Configuration Simulator',FlaskConical],['','/ai','NetGuard AI',Brain],['ACCOUNT','/settings','Settings',Settings],['','/help','Help & Support',LifeBuoy],['','/profile','Profile',UserCircle]] as const;async function confirmLogout(){try{setLogoutError('');await onLogout();setLogoutOpen(false)}catch(e){setLogoutError(errorMessage(e))}}return <div className="app"><aside className={open?'open':''}><NavLink className="brand" to="/dashboard" aria-label="Go to dashboard"><div className="brand-mark"><ShieldCheck/></div><div><b>NETGUARD</b><small>SECURITY CONSOLE</small></div></NavLink><button className="icon-btn mobile-only" onClick={()=>setOpen(false)} aria-label="Close navigation"><X/></button><nav>{navItems.map(([group,to,label,Icon])=><div key={to}>{group&&<div className="nav-label">{group}</div>}<NavLink onClick={()=>setOpen(false)} className={({isActive})=>isActive?'active':''} to={to}><Icon size={17}/>{label}</NavLink></div>)}</nav><button className="logout" onClick={()=>setLogoutOpen(true)}><LogOut size={17}/>Log out</button></aside><main><header><button className="icon-btn mobile-only" onClick={()=>setOpen(true)} aria-label="Open navigation"><Menu/></button><div><span className="eyebrow">SECURITY OPERATIONS</span><h2>{location.pathname.includes('dashboard')?'Overview':'NetGuard Console'}</h2></div><div className="account-wrap" ref={accountRef}><button className="account-button" aria-expanded={accountOpen} aria-haspopup="menu" onClick={()=>setAccountOpen(x=>!x)}><span className="avatar">{initials}</span><span className="account-name">{user.full_name}</span><ChevronDown size={14} className={accountOpen?'rotate':''}/></button>{accountOpen&&<div className="account-menu" role="menu"><div className="account-menu-head"><b>{user.full_name}</b><small>{user.email}</small></div><NavLink to="/profile" onClick={()=>setAccountOpen(false)} role="menuitem"><UserCircle size={16}/>Profile</NavLink><NavLink to="/settings" onClick={()=>setAccountOpen(false)} role="menuitem"><Settings size={16}/>Settings</NavLink><NavLink to="/help" onClick={()=>setAccountOpen(false)} role="menuitem"><LifeBuoy size={16}/>Help & Support</NavLink><button onClick={()=>{setAccountOpen(false);setLogoutOpen(true)}} role="menuitem"><LogOut size={16}/>Log out</button></div>}</div></header><div className="content">{children}</div></main>{logoutOpen&&<div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setLogoutOpen(false);setLogoutError('')}}}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title"><div className="modal-icon"><LogOut/></div><h2 id="logout-title">Log out of NetGuard?</h2><p>You will need to sign in again to access your account.</p>{logoutError&&<ErrorBox message={logoutError}/>}<div className="modal-actions"><button className="secondary" onClick={()=>setLogoutOpen(false)}>Cancel</button><button className="danger" onClick={confirmLogout}>Log out</button></div></div></div>}</div>}
+function Shell({user,onLogout,children}:{user:User;onLogout:()=>Promise<void>;children:React.ReactNode}){const [open,setOpen]=useState(false);const [accountOpen,setAccountOpen]=useState(false);const [logoutOpen,setLogoutOpen]=useState(false);const [logoutError,setLogoutError]=useState('');const accountRef=useRef<HTMLDivElement>(null);const nav=useNavigate();const location=useLocation();const initials=user.full_name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();useEffect(()=>{const close=(e:MouseEvent)=>{if(accountRef.current&&!accountRef.current.contains(e.target as Node))setAccountOpen(false)};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){setAccountOpen(false);setLogoutOpen(false)}};document.addEventListener('mousedown',close);document.addEventListener('keydown',esc);return()=>{document.removeEventListener('mousedown',close);document.removeEventListener('keydown',esc)}},[]);const navItems=[['MAIN','/dashboard','Dashboard',LayoutDashboard],['','/upload','Upload Configuration',UploadCloud],['','/findings','Findings',Search],['','/reports','Reports',FileText],['','/history','History',History],
+['','/policies','Policy Studio',SlidersHorizontal]
+,['SECURITY INTELLIGENCE','/compare','Scan Comparison',GitCompareArrows],
+['','/simulator','Configuration Simulator',FlaskConical],
+['','/ai','NetGuard AI',Brain],['ACCOUNT','/settings','Settings',Settings],['','/help','Help & Support',LifeBuoy],['','/profile','Profile',UserCircle]] as const;async function confirmLogout(){try{setLogoutError('');await onLogout();setLogoutOpen(false)}catch(e){setLogoutError(errorMessage(e))}}return <div className="app"><aside className={open?'open':''}><NavLink className="brand" to="/dashboard" aria-label="Go to dashboard"><div className="brand-mark"><ShieldCheck/></div><div><b>NETGUARD</b><small>SECURITY CONSOLE</small></div></NavLink><button className="icon-btn mobile-only" onClick={()=>setOpen(false)} aria-label="Close navigation"><X/></button><nav>{navItems.map(([group,to,label,Icon])=><div key={to}>{group&&<div className="nav-label">{group}</div>}<NavLink onClick={()=>setOpen(false)} className={({isActive})=>isActive?'active':''} to={to}><Icon size={17}/>{label}</NavLink></div>)}</nav><button className="logout" onClick={()=>setLogoutOpen(true)}><LogOut size={17}/>Log out</button></aside><main><header><button className="icon-btn mobile-only" onClick={()=>setOpen(true)} aria-label="Open navigation"><Menu/></button><div><span className="eyebrow">SECURITY OPERATIONS</span><h2>{location.pathname.includes('dashboard')?'Overview':'NetGuard Console'}</h2></div><div className="account-wrap" ref={accountRef}><button className="account-button" aria-expanded={accountOpen} aria-haspopup="menu" onClick={()=>setAccountOpen(x=>!x)}><span className="avatar">{initials}</span><span className="account-name">{user.full_name}</span><ChevronDown size={14} className={accountOpen?'rotate':''}/></button>{accountOpen&&<div className="account-menu" role="menu"><div className="account-menu-head"><b>{user.full_name}</b><small>{user.email}</small></div><NavLink to="/profile" onClick={()=>setAccountOpen(false)} role="menuitem"><UserCircle size={16}/>Profile</NavLink><NavLink to="/settings" onClick={()=>setAccountOpen(false)} role="menuitem"><Settings size={16}/>Settings</NavLink><NavLink to="/help" onClick={()=>setAccountOpen(false)} role="menuitem"><LifeBuoy size={16}/>Help & Support</NavLink><button onClick={()=>{setAccountOpen(false);setLogoutOpen(true)}} role="menuitem"><LogOut size={16}/>Log out</button></div>}</div></header><div className="content">{children}</div></main>{logoutOpen&&<div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setLogoutOpen(false);setLogoutError('')}}}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title"><div className="modal-icon"><LogOut/></div><h2 id="logout-title">Log out of NetGuard?</h2><p>You will need to sign in again to access your account.</p>{logoutError&&<ErrorBox message={logoutError}/>}<div className="modal-actions"><button className="secondary" onClick={()=>setLogoutOpen(false)}>Cancel</button><button className="danger" onClick={confirmLogout}>Log out</button></div></div></div>}</div>}
 function Auth({
   mode,
   onAuthenticated
@@ -192,8 +199,209 @@ function Auth({
   );
 }
 function PageTitle({eyebrow,title,body,action}:{eyebrow?:string;title:string;body?:string;action?:React.ReactNode}){return <div className="page-title"><div>{eyebrow&&<span className="eyebrow">{eyebrow}</span>}<h1>{title}</h1>{body&&<p>{body}</p>}</div>{action}</div>}
-function DashboardPage(){const [data,setData]=useState<Dashboard>();const [err,setErr]=useState('');useEffect(()=>{api.scans.dashboard().then(setData).catch(e=>setErr(errorMessage(e)))},[]);return <><PageTitle eyebrow="COMMAND CENTER" title="Operational overview" body="A live view of your configuration security posture." action={<NavLink className="primary" to="/upload"><UploadCloud size={17}/>Upload configuration</NavLink>}/>{err&&<ErrorBox message={err}/>} {!data?<div className="loading"><RefreshCw className="spin"/>Loading dashboard…</div>:<><div className="metric-grid"><div className="metric"><small>TOTAL SCANS</small><strong>{data.total_scans}</strong><span><ArrowUpRight/>All time</span></div><div className="metric"><small>TOTAL FINDINGS</small><strong>{data.total_findings}</strong><span className="warning"><AlertTriangle/>Across all scans</span></div><div className="metric"><small>HIGH FINDINGS</small><strong className="red">{data.high_findings}</strong><span>Prioritize remediation</span></div><div className="metric"><small>LATEST STATUS</small><strong className="green">{data.latest_scan?.status||'—'}</strong><span>{data.latest_scan?fmt(data.latest_scan.completed_at):'No completed scans'}</span></div></div><section className="panel hero-panel"><div><span className="eyebrow">LATEST SECURITY SCAN</span><h2>{data.latest_scan?'Scan '+data.latest_scan.scan_id:'Your first scan is one upload away'}</h2><p>{data.latest_scan?'Review evidence, resolve findings, and generate an executive-ready report.':'Upload a .cfg, .conf, or .txt file to begin deterministic analysis.'}</p>{data.latest_scan&&<NavLink className="text-link" to={`/scans/${data.latest_scan.scan_id}`}>Open scan details <ArrowUpRight size={15}/></NavLink>}</div><div className="score-row"><Score label="Risk score" value={data.latest_scan?.risk_score} accent="#ef6a5b"/><Score label="Compliance" value={data.latest_scan?.compliance_score} accent="#63d8a4"/></div></section><div className="section-heading"><h2>Operator principles</h2><span>Built for evidence, not noise</span></div><div className="principles"><div><ShieldCheck/><b>Deterministic source of truth</b><p>NetGuard’s compliance engine owns findings and scores.</p></div><div><Search/><b>Evidence-led review</b><p>Every issue connects to evidence, remediation, and a control.</p></div><div><Brain/><b>Explainable intelligence</b><p>AI adds context after detection—never invented findings.</p></div></div></>}</>}
-function UploadPage(){const [file,setFile]=useState<File>();const [drag,setDrag]=useState(false);const [result,setResult]=useState<any>();const [mode,setMode]=useState<AIMode>('NVIDIA NIM');const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const nav=useNavigate();function choose(f?:File){if(!f)return;if(!['.txt','.cfg','.conf'].some(x=>f.name.toLowerCase().endsWith(x))){setErr('Use a .txt, .cfg, or .conf file.');return}if(f.size>5*1024*1024){setErr('The file is larger than the 5 MB limit.');return}setErr('');setFile(f)}async function upload(){if(!file)return;setBusy(true);try{setResult(await api.configurations.upload(file))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}async function scan(){if(!result)return;setBusy(true);try{const s=await api.scans.create(result.configuration_id,mode);nav(`/scans/${s.scan_id}`)}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="INGEST CONFIGURATION" title="Upload a configuration" body="Bring a device configuration into the evidence pipeline."/><div className="upload-layout"><div className="panel"><div className={`dropzone ${drag?'drag':''}`} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);choose(e.dataTransfer.files[0])}}><UploadCloud size={36}/><h3>{file?file.name:'Drop configuration here'}</h3><p>{file?`${(file.size/1024).toFixed(1)} KB ready for validation`:'TXT, CFG, or CONF · maximum 5 MB'}</p><label className="secondary">Browse files<input type="file" accept=".txt,.cfg,.conf" hidden onChange={e=>choose(e.target.files?.[0])}/></label></div>{err&&<ErrorBox message={err}/>} {!result&&file&&<button className="primary full" onClick={upload} disabled={busy}>{busy?'Validating and uploading…':'Upload configuration'}</button>}</div>{result&&<div className="panel result-panel"><div className="success-line"><CheckCircle2/>Upload verified</div><h2>{result.filename}</h2><div className="metadata"><span>SIZE<strong>{(result.file_size/1024).toFixed(1)} KB</strong></span><span>VENDOR<strong>{result.detected_vendor||'Unknown'}</strong></span><span>CONFIGURATION ID<strong>#{result.configuration_id}</strong></span><span>SHA-256<strong className="hash">{result.file_hash}</strong></span></div><div className="provider"><span className="eyebrow">EXPLANATION PROVIDER</span>{(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=><button className={mode===x?'selected':''} key={x} onClick={()=>setMode(x)}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}</button>)}</div><button className="primary full" onClick={scan} disabled={busy}>{busy?'Starting scan…':'Start security scan'}<ArrowUpRight size={17}/></button></div>}</div></>}
+function DashboardPage(){
+  const [data,setData]=useState<Dashboard>();
+  const [err,setErr]=useState('');
+
+  useEffect(()=>{
+    api.scans.dashboard().then(setData).catch(e=>setErr(errorMessage(e)));
+  },[]);
+
+  const latest=data?.latest_scan;
+
+  return <>
+    <PageTitle
+      eyebrow="COMMAND CENTER"
+      title="Operational overview"
+      body="Current view of your configuration security posture."
+      action={<NavLink className="primary" to="/upload"><UploadCloud size={17}/>New security scan</NavLink>}
+    />
+
+    {err&&<ErrorBox message={err}/>}
+
+    {!data
+      ? <div className="loading operation-loading"><RefreshCw className="spin"/><div><b>Loading security posture</b><span>Preparing your latest verified metrics…</span></div></div>
+      : <>
+        <div className="metric-grid dashboard-metrics">
+          <div className="metric dashboard-metric">
+            <div className="metric-top"><small>TOTAL SCANS</small><span className="metric-icon"><LayoutDashboard size={15}/></span></div>
+            <strong>{data.total_scans}</strong>
+            <span><ArrowUpRight/>Completed security analyses</span>
+          </div>
+
+          <div className="metric dashboard-metric">
+            <div className="metric-top"><small>TOTAL FINDINGS</small><span className="metric-icon blue"><Search size={15}/></span></div>
+            <strong>{data.total_findings}</strong>
+            <span>Across all completed scans</span>
+          </div>
+
+          <div className="metric dashboard-metric high-metric">
+            <div className="metric-top"><small>HIGH SEVERITY</small><span className="metric-icon danger"><AlertTriangle size={15}/></span></div>
+            <strong className="red">{data.high_findings}</strong>
+            <span className="warning">Prioritize remediation</span>
+          </div>
+
+          <div className="metric dashboard-metric">
+            <div className="metric-top"><small>LATEST SCAN</small><span className="metric-icon success"><CheckCircle2 size={15}/></span></div>
+            <strong className={latest?.status==='Completed'?'green status-value':'status-value'}>{latest?.status||'—'}</strong>
+            <span>{latest?fmt(latest.completed_at):'No completed scans'}</span>
+          </div>
+        </div>
+
+        <section className="panel hero-panel dashboard-hero">
+          <div className="dashboard-hero-copy">
+            <div className="dashboard-hero-kicker">
+              <span className="eyebrow">LATEST SECURITY SCAN</span>
+              {latest&&<Badge tone="green">{latest.status}</Badge>}
+            </div>
+
+            <h2>{latest?`Scan #${latest.scan_number}`:'Your first scan is one upload away'}</h2>
+
+            <p>{latest
+              ? 'Review deterministic findings, inspect evidence, and continue remediation from the latest completed analysis.'
+              : 'Upload a .cfg, .conf, or .txt configuration file to begin deterministic security analysis.'}</p>
+
+            {latest&&<div className="dashboard-scan-meta">
+              <span>FINDINGS<b>{latest.total_findings??0}</b></span>
+              <span>HIGH<b className="red">{latest.high_findings??0}</b></span>
+              <span>ENGINE<b>Deterministic</b></span>
+            </div>}
+
+            <NavLink className="dashboard-open-scan" to={latest?`/scans/${latest.scan_id}`:'/upload'}>
+              {latest?'Open scan details':'Start first scan'} <ArrowUpRight size={15}/>
+            </NavLink>
+          </div>
+
+          <div className="dashboard-score-zone">
+            <div className="score-zone-label"><span>SECURITY POSTURE</span><small>Backend verified metrics</small></div>
+            <div className="score-row">
+              <Score label="Risk score" value={latest?.risk_score} accent="#ef6a5b"/>
+              <Score label="Compliance" value={latest?.compliance_score} accent="#63d8a4"/>
+            </div>
+          </div>
+        </section>
+
+        <div className="dashboard-principle-heading">
+          <div>
+            <span className="eyebrow">NETGUARD PRINCIPLE</span>
+            <h2>Rules determine.<span> AI explains.</span></h2>
+          </div>
+          <p>Detection stays deterministic while AI provides context only after evidence exists.</p>
+        </div>
+
+        <div className="principles dashboard-principles">
+          <div><ShieldCheck/><b>Deterministic detection</b><p>Compliance rules determine findings, severity, evidence, and security scores.</p></div>
+          <div><Search/><b>Evidence-led review</b><p>Every finding connects directly to configuration evidence and a security control.</p></div>
+          <div><Brain/><b>Explainable intelligence</b><p>AI explains detected issues and remediation after the deterministic engine finishes.</p></div>
+        </div>
+      </>
+    }
+  </>;
+}
+function UploadPage(){
+  const [file,setFile]=useState<File>();
+  const [drag,setDrag]=useState(false);
+  const [result,setResult]=useState<any>();
+  const [mode,setMode]=useState<AIMode>('NVIDIA NIM');
+  const [phase,setPhase]=useState<'idle'|'uploading'|'scanning'>('idle');
+  const [err,setErr]=useState('');
+  const nav=useNavigate();
+
+  function choose(f?:File){
+    if(!f)return;
+    if(!['.txt','.cfg','.conf'].some(x=>f.name.toLowerCase().endsWith(x))){setErr('Use a .txt, .cfg, or .conf file.');return}
+    if(f.size>5*1024*1024){setErr('The file is larger than the 5 MB limit.');return}
+    setErr('');
+    setResult(undefined);
+    setFile(f);
+  }
+
+  async function upload(){
+    if(!file)return;
+    setPhase('uploading');
+    setErr('');
+    try{
+      setResult(await withMinDelay(api.configurations.upload(file),650));
+    }catch(e){
+      setErr(errorMessage(e));
+    }finally{
+      setPhase('idle');
+    }
+  }
+
+  async function scan(){
+    if(!result)return;
+    setPhase('scanning');
+    setErr('');
+    try{
+      const s=await withMinDelay(api.scans.create(result.configuration_id,mode),1100);
+      nav(`/scans/${s.scan_id}`);
+    }catch(e){
+      setErr(errorMessage(e));
+      setPhase('idle');
+    }
+  }
+
+  const busy=phase!=='idle';
+
+  return <>
+    <PageTitle eyebrow="INGEST CONFIGURATION" title="Upload a configuration" body="Validate a device configuration, choose the explanation layer, then run deterministic security checks."/>
+
+    <div className="upload-layout">
+      <div className="panel upload-panel">
+        <div
+          className={`dropzone ${drag?'drag':''} ${file?'has-file':''}`}
+          onDragOver={e=>{e.preventDefault();setDrag(true)}}
+          onDragLeave={()=>setDrag(false)}
+          onDrop={e=>{e.preventDefault();setDrag(false);choose(e.dataTransfer.files[0])}}
+        >
+          {file?<CheckCircle2 size={36}/>:<UploadCloud size={36}/>}
+          <span className="eyebrow">{file?'CONFIGURATION READY':'STEP 1 · CONFIGURATION'}</span>
+          <h3>{file?file.name:'Drop configuration here'}</h3>
+          <p>{file?`${(file.size/1024).toFixed(1)} KB · ready for validation`:'TXT, CFG, or CONF · maximum 5 MB'}</p>
+          <label className="secondary">{file?'Choose another file':'Browse files'}<input type="file" accept=".txt,.cfg,.conf" hidden onChange={e=>choose(e.target.files?.[0])}/></label>
+        </div>
+
+        {err&&<ErrorBox message={err}/>}
+
+        {!result&&file&&<button className="primary full" onClick={upload} disabled={busy}>
+          {phase==='uploading'?<><RefreshCw className="spin" size={16}/>Validating configuration…</>:'Validate & upload configuration'}
+        </button>}
+      </div>
+
+      <div className={`panel result-panel ${!result?'result-panel-pending':''}`}>
+        {!result
+          ? <div className="upload-awaiting"><ShieldCheck size={30}/><span className="eyebrow">STEP 2 · SECURITY SCAN</span><h2>Waiting for a validated configuration</h2><p>Vendor detection and scan controls will appear here after upload verification.</p></div>
+          : <>
+            <div className="success-line"><CheckCircle2/>Configuration verified</div>
+            <h2>{result.filename}</h2>
+
+            <div className="metadata">
+              <span>SIZE<strong>{(result.file_size/1024).toFixed(1)} KB</strong></span>
+              <span>VENDOR<strong>{result.detected_vendor||'Unknown'}</strong></span>
+              <span>CONFIGURATION ID<strong>#{result.configuration_id}</strong></span>
+              <span>SHA-256<strong className="hash">{result.file_hash}</strong></span>
+            </div>
+
+            <div className="provider">
+              <span className="eyebrow">STEP 2 · EXPLANATION PROVIDER</span>
+              <p className="provider-note">Findings are determined by NetGuard rules. AI is used only to explain detected evidence.</p>
+              {(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=><button className={mode===x?'selected':''} key={x} onClick={()=>setMode(x)} disabled={busy}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}</button>)}
+            </div>
+
+            <button className="primary full scan-button" onClick={scan} disabled={busy}>
+              {phase==='scanning'?<><RefreshCw className="spin" size={16}/>Running deterministic checks…</>:<>Start security scan<ArrowUpRight size={17}/></>}
+            </button>
+
+            {phase==='scanning'&&<div className="operation-progress" role="status">
+              <div className="operation-progress-bar"><span/></div>
+              <div><b>Analyzing configuration</b><small>Parsing evidence, evaluating deterministic controls, and preparing verified results.</small></div>
+            </div>}
+          </>}
+      </div>
+    </div>
+  </>;
+}
 function Findings({
   scanId,
   findings
@@ -244,7 +452,7 @@ function Findings({
 
       {items.map((f) => (
         <article
-          className="finding"
+          className={`finding severity-${f.severity.toLowerCase()}`}
           key={f.finding_id}
         >
           <div
@@ -380,14 +588,17 @@ function ScanPage() {
       {err && <ErrorBox message={err} />}
 
       {!scan ? (
-        <div className="loading">
+        <div className="loading operation-loading">
           <RefreshCw className="spin" />
-          Loading scan…
+          <div>
+            <b>Loading verified scan results</b>
+            <span>Preparing scores, evidence, and deterministic findings…</span>
+          </div>
         </div>
       ) : (
         <>
           <PageTitle
-            eyebrow={`SCAN #${id} · ${scan.status}`}
+            eyebrow={`SCAN #${scan.scan_number} · ${scan.status}`}
             title="Security results"
             body={`${scan.configuration?.vendor || 'Configuration'} · ${scan.ai_mode} explanation layer`}
             action={
@@ -401,7 +612,7 @@ function ScanPage() {
             }
           />
 
-          <div className="metric-grid result-metrics">
+          <div className="metric-grid result-metrics scan-result-metrics">
             <div className="metric">
               <small>RISK SCORE</small>
               <strong className="red">
@@ -463,13 +674,13 @@ function ScanPage() {
 }
 function HistoryPage(){
   const nav = useNavigate();
-  const [scans,setScans]=useState<Scan[]>([]);const [err,setErr]=useState('');useEffect(()=>{api.scans.list().then(setScans).catch(e=>setErr(errorMessage(e)))},[]);return <><PageTitle eyebrow="AUDIT TRAIL" title="Scan history" body="Every completed and in-progress assessment in newest-first order."/>{err&&<ErrorBox message={err}/>}<div className="panel table-wrap"><table><thead><tr><th>SCAN</th><th>CONFIGURATION</th><th>STATUS</th><th>SCORES</th><th>FINDINGS</th><th>COMPLETED</th></tr></thead><tbody>{scans.map(s=><tr key={s.scan_id} onClick={()=>nav(`/scans/${s.scan_id}`)}><td><b>#{s.scan_id}</b><small>{s.ai_mode}</small></td><td>{s.configuration?.vendor||'—'}<small>ID {s.configuration?.configuration_id||'—'}</small></td><td><Badge tone={s.status==='Completed'?'green':s.status==='Failed'?'high':'yellow'}>{s.status}</Badge></td><td>{s.risk_score??'—'} / {s.compliance_score??'—'}<small>Risk / Compliance</small></td><td>{s.total_findings??0}<small>{s.high_findings??0} high</small></td><td>{fmt(s.completed_at)}</td></tr>)}</tbody></table>{!scans.length&&<Empty title="No security scans have been completed yet." body="Upload a configuration to create your first scan."/>}</div></>}
-function ReportPage(){const {scanId}=useParams();const [report,setReport]=useState<Report>();const [err,setErr]=useState('');useEffect(()=>{api.scans.report(Number(scanId)).then(setReport).catch(e=>setErr(errorMessage(e)))},[scanId]);if(!report)return <>{err&&<ErrorBox message={err}/>}<div className="loading"><RefreshCw className="spin"/>Generating report…</div></>;return <><PageTitle eyebrow="EXECUTIVE REPORT" title={`Scan ${report.report.scan_id} report`} body={`${report.configuration?.filename||'Configuration'} · generated ${fmt(report.report.generated_at)}`} action={<button className="secondary" onClick={()=>window.print()}><Download size={16}/>Print / save PDF</button>}/><div className="report-head panel"><div><Badge tone="green">{report.report.status}</Badge><h2>{report.configuration?.vendor||'Unknown vendor'}</h2><p>{report.report.ai_mode} explanation layer · Source of truth: deterministic engine</p></div><div className="score-row"><Score label="Risk" value={report.scores.risk_score} accent="#ef6a5b"/><Score label="Compliance" value={report.scores.compliance_score} accent="#63d8a4"/></div></div><div className="metric-grid"><div className="metric"><small>TOTAL FINDINGS</small><strong>{report.summary.total_findings}</strong></div><div className="metric"><small>HIGH</small><strong className="red">{report.summary.high_findings}</strong></div><div className="metric"><small>MEDIUM</small><strong>{report.summary.medium_findings}</strong></div><div className="metric"><small>LOW</small><strong className="green">{report.summary.low_findings}</strong></div></div><div className="section-heading"><h2>Finding register</h2></div><Findings
+  const [scans,setScans]=useState<Scan[]>([]);const [err,setErr]=useState('');useEffect(()=>{api.scans.list().then(setScans).catch(e=>setErr(errorMessage(e)))},[]);return <><PageTitle eyebrow="AUDIT TRAIL" title="Scan history" body="Every completed and in-progress assessment in newest-first order."/>{err&&<ErrorBox message={err}/>}<div className="panel table-wrap"><table><thead><tr><th>SCAN</th><th>CONFIGURATION</th><th>STATUS</th><th>SCORES</th><th>FINDINGS</th><th>COMPLETED</th></tr></thead><tbody>{scans.map(s=><tr key={s.scan_id} onClick={()=>nav(`/scans/${s.scan_id}`)}><td><b>#{s.scan_number}</b><small>{s.ai_mode}</small></td><td>{s.configuration?.vendor||'—'}<small>ID {s.configuration?.configuration_id||'—'}</small></td><td><Badge tone={s.status==='Completed'?'green':s.status==='Failed'?'high':'yellow'}>{s.status}</Badge></td><td>{s.risk_score??'—'} / {s.compliance_score??'—'}<small>Risk / Compliance</small></td><td>{s.total_findings??0}<small>{s.high_findings??0} high</small></td><td>{fmt(s.completed_at)}</td></tr>)}</tbody></table>{!scans.length&&<Empty title="No security scans have been completed yet." body="Upload a configuration to create your first scan."/>}</div></>}
+function ReportPage(){const {scanId}=useParams();const [report,setReport]=useState<Report>();const [err,setErr]=useState('');useEffect(()=>{api.scans.report(Number(scanId)).then(setReport).catch(e=>setErr(errorMessage(e)))},[scanId]);if(!report)return <>{err&&<ErrorBox message={err}/>}<div className="loading operation-loading"><RefreshCw className="spin"/><div><b>Preparing report</b><span>Assembling verified scores, severity summaries, and evidence…</span></div></div></>;return <><PageTitle eyebrow="EXECUTIVE REPORT" title={`Scan #${report.report.scan_number} report`} body={`${report.configuration?.filename||'Configuration'} · generated ${fmt(report.report.generated_at)}`} action={<button className="secondary" onClick={()=>window.print()}><Download size={16}/>Print / save PDF</button>}/><div className="report-head panel"><div><Badge tone="green">{report.report.status}</Badge><h2>{report.configuration?.vendor||'Unknown vendor'}</h2><p>{report.report.ai_mode} explanation layer · Source of truth: deterministic engine</p></div><div className="score-row"><Score label="Risk" value={report.scores.risk_score} accent="#ef6a5b"/><Score label="Compliance" value={report.scores.compliance_score} accent="#63d8a4"/></div></div><div className="metric-grid"><div className="metric"><small>TOTAL FINDINGS</small><strong>{report.summary.total_findings}</strong></div><div className="metric"><small>HIGH</small><strong className="red">{report.summary.high_findings}</strong></div><div className="metric"><small>MEDIUM</small><strong>{report.summary.medium_findings}</strong></div><div className="metric"><small>LOW</small><strong className="green">{report.summary.low_findings}</strong></div></div><div className="section-heading"><h2>Finding register</h2></div><Findings
   scanId={report.report.scan_id}
   findings={report.findings}
 /></>}
 function Configs({onSelect}:{onSelect:(c:Configuration)=>void}){const [items,setItems]=useState<Configuration[]>([]);useEffect(()=>{api.configurations.list().then(setItems).catch(()=>{})},[]);return <div className="config-list">{items.map(c=><button className="config-item" key={c.id} onClick={()=>onSelect(c)}><FileText size={18}/><span><b>{c.filename}</b><small>{c.detected_vendor||'Unknown'} · {fmt(c.created_at)}</small></span><ArrowUpRight size={15}/></button>)}{!items.length&&<Empty title="No configurations uploaded yet." body="Upload a configuration to use the simulator."/>}</div>}
-function SimulatorPage(){const [config,setConfig]=useState<Configuration>();const [text,setText]=useState('');const [result,setResult]=useState<Simulation>();const [busy,setBusy]=useState(false);const [err,setErr]=useState('');async function run(){if(!config?.id)return;setBusy(true);try{setResult(await api.simulator.run(config.id,text))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="SECURITY INTELLIGENCE" title="Configuration simulator" body="Test a proposed configuration safely. Stored configurations are never modified."/><div className="sim-layout"><div className="panel"><span className="eyebrow">1 · SELECT BASELINE</span><Configs onSelect={c=>{setConfig(c);setText('');setResult(undefined)}}/>{config&&<div className="selected-config"><CheckCircle2/> Baseline: <b>{config.filename}</b></div>}</div><div className="panel editor-panel"><span className="eyebrow">2 · SIMULATE CHANGE</span><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the proposed configuration here…"/><button className="primary" disabled={!config||!text||busy} onClick={run}>{busy?'Running simulation…':'Run simulation'}<FlaskConical size={16}/></button></div></div>{err&&<ErrorBox message={err}/>} {result&&<div className="simulation-result"><div className="sim-banner"><FlaskConical/><div><b>Simulation result</b><span>This is a what-if analysis. No stored configuration was changed.</span></div></div><div className="metric-grid"><div className="metric"><small>BASELINE RISK</small><strong>{result.baseline.risk_score}</strong><span>Simulated: {result.simulated.risk_score}</span></div><div className="metric"><small>BASELINE COMPLIANCE</small><strong>{result.baseline.compliance_score}</strong><span>Simulated: {result.simulated.compliance_score}</span></div><div className="metric"><small>RESOLVED</small><strong className="green">{result.findings.resolved.length}</strong></div><div className="metric"><small>NEW FINDINGS</small><strong className="red">{result.findings.new.length}</strong></div></div><div className="panel diff"><span className="eyebrow">CONFIGURATION DIFF</span><pre>{result.configuration_diff.unified_diff.join('\n')||'No changes detected.'}</pre></div></div>}</>}
+function SimulatorPage(){const [config,setConfig]=useState<Configuration>();const [text,setText]=useState('');const [result,setResult]=useState<Simulation>();const [busy,setBusy]=useState(false);const [err,setErr]=useState('');async function run(){if(!config?.id)return;setBusy(true);setErr('');setResult(undefined);try{setResult(await withMinDelay(api.simulator.run(config.id,text),850))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="SECURITY INTELLIGENCE" title="Configuration simulator" body="Test a proposed configuration safely. Stored configurations are never modified."/><div className="sim-layout"><div className="panel"><span className="eyebrow">1 · SELECT BASELINE</span><Configs onSelect={c=>{setConfig(c);setText('');setResult(undefined)}}/>{config&&<div className="selected-config"><CheckCircle2/> Baseline: <b>{config.filename}</b></div>}</div><div className="panel editor-panel"><span className="eyebrow">2 · SIMULATE CHANGE</span><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the proposed configuration here…"/><button className="primary" disabled={!config||!text||busy} onClick={run}>{busy?<><RefreshCw className="spin" size={16}/>Evaluating simulated configuration…</>:<>Run simulation<FlaskConical size={16}/></>}</button></div></div>{err&&<ErrorBox message={err}/>} {result&&<div className="simulation-result"><div className="sim-banner"><FlaskConical/><div><b>Simulation result</b><span>This is a what-if analysis. No stored configuration was changed.</span></div></div><div className="metric-grid"><div className="metric"><small>BASELINE RISK</small><strong>{result.baseline.risk_score}</strong><span>Simulated: {result.simulated.risk_score}</span></div><div className="metric"><small>BASELINE COMPLIANCE</small><strong>{result.baseline.compliance_score}</strong><span>Simulated: {result.simulated.compliance_score}</span></div><div className="metric"><small>RESOLVED</small><strong className="green">{result.findings.resolved.length}</strong></div><div className="metric"><small>NEW FINDINGS</small><strong className="red">{result.findings.new.length}</strong></div></div><div className="panel diff"><span className="eyebrow">CONFIGURATION DIFF</span><pre>{result.configuration_diff.unified_diff.join('\n')||'No changes detected.'}</pre></div></div>}</>}
 function extractAISection(
   text: string,
   section: string
@@ -505,16 +716,1078 @@ function extractAISection(
     .slice(contentStart, end)
     .trim();
 }
+function ScanComparisonPage() {
+  const [scans, setScans] = useState<Scan[]>([]);
+  const [baseScanId, setBaseScanId] = useState<number>(0);
+  const [currentScanId, setCurrentScanId] = useState<number>(0);
+
+  const [baseFindings, setBaseFindings] = useState<Finding[]>([]);
+  const [currentFindings, setCurrentFindings] = useState<Finding[]>([]);
+
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    api.scans
+      .list()
+      .then((result) => {
+        const completed = result.filter(
+          (scan) => scan.status === 'Completed'
+        );
+
+        setScans(completed);
+
+        if (completed[0]) {
+          setCurrentScanId(completed[0].scan_id);
+        }
+
+        if (completed[1]) {
+          setBaseScanId(completed[1].scan_id);
+        }
+      })
+      .catch((e) =>
+        setErr(errorMessage(e))
+      );
+  }, []);
+
+  useEffect(() => {
+    if (
+      !baseScanId ||
+      !currentScanId ||
+      baseScanId === currentScanId
+    ) {
+      setBaseFindings([]);
+      setCurrentFindings([]);
+      return;
+    }
+
+    setBusy(true);
+    setErr('');
+
+    withMinDelay(
+      Promise.all([
+        api.scans.findings(baseScanId),
+        api.scans.findings(currentScanId)
+      ]),
+      700
+    )
+      .then(([base, current]) => {
+        setBaseFindings(base.findings);
+        setCurrentFindings(current.findings);
+      })
+      .catch((e) => {
+        setBaseFindings([]);
+        setCurrentFindings([]);
+        setErr(errorMessage(e));
+      })
+      .finally(() => setBusy(false));
+  }, [baseScanId, currentScanId]);
+
+  const baseScan = scans.find(
+    (scan) => scan.scan_id === baseScanId
+  );
+
+  const currentScan = scans.find(
+    (scan) => scan.scan_id === currentScanId
+  );
+
+  const baseMap = new Map(
+    baseFindings.map((finding) => [
+      finding.rule_id,
+      finding
+    ])
+  );
+
+  const currentMap = new Map(
+    currentFindings.map((finding) => [
+      finding.rule_id,
+      finding
+    ])
+  );
+
+  const newFindings = currentFindings.filter(
+    (finding) =>
+      !baseMap.has(finding.rule_id)
+  );
+
+  const resolvedFindings = baseFindings.filter(
+    (finding) =>
+      !currentMap.has(finding.rule_id)
+  );
+
+  const persistentFindings = currentFindings.filter(
+    (finding) =>
+      baseMap.has(finding.rule_id)
+  );
+
+  const riskDelta =
+    (currentScan?.risk_score ?? 0) -
+    (baseScan?.risk_score ?? 0);
+
+  const complianceDelta =
+    (currentScan?.compliance_score ?? 0) -
+    (baseScan?.compliance_score ?? 0);
+
+  const signed = (value: number) =>
+    `${value > 0 ? '+' : ''}${value}`;
+
+  function FindingTable({
+    title,
+    findings,
+    emptyText
+  }: {
+    title: string;
+    findings: Finding[];
+    emptyText: string;
+  }) {
+    return (
+      <div className="panel table-wrap">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">
+              SCAN DIFFERENCE
+            </span>
+            <h2>{title}</h2>
+          </div>
+
+          <Badge tone="neutral">
+            {findings.length}
+          </Badge>
+        </div>
+
+        {findings.length === 0 ? (
+          <Empty title={emptyText} />
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>RULE</th>
+                <th>FINDING</th>
+                <th>SEVERITY</th>
+                <th>STATUS</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {findings.map((finding) => (
+                <tr key={finding.finding_id}>
+                  <td>
+                    <b>{finding.rule_id}</b>
+                  </td>
+
+                  <td>
+                    {finding.title}
+                  </td>
+
+                  <td>
+                    <Badge tone={finding.severity}>
+                      {finding.severity}
+                    </Badge>
+                  </td>
+
+                  <td>
+                    {finding.status}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <PageTitle
+        eyebrow="SECURITY INTELLIGENCE"
+        title="Scan comparison"
+        body="Compare two completed scans to identify new, resolved, and persistent security findings."
+      />
+
+      <div className="toolbar">
+        <select
+          value={baseScanId}
+          onChange={(e) =>
+            setBaseScanId(
+              Number(e.target.value)
+            )
+          }
+        >
+          <option value={0}>
+            Select previous scan
+          </option>
+
+          {scans.map((scan) => (
+            <option
+              key={scan.scan_id}
+              value={scan.scan_id}
+              disabled={
+                scan.scan_id === currentScanId
+              }
+            >
+              Previous: Scan #{scan.scan_number}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={currentScanId}
+          onChange={(e) =>
+            setCurrentScanId(
+              Number(e.target.value)
+            )
+          }
+        >
+          <option value={0}>
+            Select current scan
+          </option>
+
+          {scans.map((scan) => (
+            <option
+              key={scan.scan_id}
+              value={scan.scan_id}
+              disabled={
+                scan.scan_id === baseScanId
+              }
+            >
+              Current: Scan #{scan.scan_number}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {err && (
+        <ErrorBox message={err} />
+      )}
+
+      {!baseScanId || !currentScanId ? (
+        <Empty
+          title="Select two scans to compare."
+          body="Choose an earlier scan and a newer scan from your completed assessments."
+        />
+      ) : baseScanId === currentScanId ? (
+        <ErrorBox
+          message="Select two different scans."
+        />
+      ) : busy ? (
+        <div className="loading operation-loading">
+          <RefreshCw className="spin" />
+          <div>
+            <b>Comparing deterministic results</b>
+            <span>Classifying new, resolved, and persistent findings…</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="panel">
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">
+                  COMPARISON
+                </span>
+
+                <h2>
+                  Scan #{baseScan?.scan_number}
+                  {' → '}
+                  Scan #{currentScan?.scan_number}
+                </h2>
+              </div>
+
+              <Badge tone="green">
+                Deterministic comparison
+              </Badge>
+            </div>
+
+            <div className="metric-grid">
+              <div className="metric">
+                <small>
+                  RISK CHANGE
+                </small>
+
+                <strong
+                  className={
+                    riskDelta < 0
+                      ? 'green'
+                      : riskDelta > 0
+                        ? 'red'
+                        : ''
+                  }
+                >
+                  {signed(riskDelta)}
+                </strong>
+
+                <span>
+                  {baseScan?.risk_score ?? '—'}
+                  {' → '}
+                  {currentScan?.risk_score ?? '—'}
+                </span>
+              </div>
+
+              <div className="metric">
+                <small>
+                  COMPLIANCE CHANGE
+                </small>
+
+                <strong
+                  className={
+                    complianceDelta > 0
+                      ? 'green'
+                      : complianceDelta < 0
+                        ? 'red'
+                        : ''
+                  }
+                >
+                  {signed(complianceDelta)}
+                </strong>
+
+                <span>
+                  {baseScan?.compliance_score ?? '—'}
+                  {' → '}
+                  {currentScan?.compliance_score ?? '—'}
+                </span>
+              </div>
+
+              <div className="metric">
+                <small>
+                  NEW FINDINGS
+                </small>
+
+                <strong className="red">
+                  {newFindings.length}
+                </strong>
+
+                <span>
+                  Introduced since previous scan
+                </span>
+              </div>
+
+              <div className="metric">
+                <small>
+                  RESOLVED
+                </small>
+
+                <strong className="green">
+                  {resolvedFindings.length}
+                </strong>
+
+                <span>
+                  No longer detected
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <FindingTable
+            title="New findings"
+            findings={newFindings}
+            emptyText="No new findings were introduced."
+          />
+
+          <FindingTable
+            title="Resolved findings"
+            findings={resolvedFindings}
+            emptyText="No findings were resolved between these scans."
+          />
+
+          <FindingTable
+            title="Persistent findings"
+            findings={persistentFindings}
+            emptyText="No findings persisted across both scans."
+          />
+        </>
+      )}
+    </>
+  );
+}
 function cleanAI(text:string){return text.replace(/^#{1,6}\s*/gm,'').replace(/\*\*(.*?)\*\*/g,'$1').trim()}
+type RemediationStep = {
+  title: string;
+  where: string;
+  action: string;
+  commands?: string[];
+  expected?: string;
+  note?: string;
+};
+
+type RemediationGuide = {
+  title: string;
+  caution?: string;
+  steps: RemediationStep[];
+};
+
+const REMEDIATION_GUIDES: Record<string, RemediationGuide> = {
+  'TELNET-001': {
+    title: 'Disable Telnet management access',
+    caution:
+      'Do not remove Telnet until SSH access is confirmed. Otherwise you could lock yourself out of remote management.',
+    steps: [
+      {
+        title: 'Check whether SSH is already available',
+        where: 'Cisco device CLI · privileged EXEC mode',
+        action:
+          'Before disabling Telnet, confirm that the device already has working SSH support.',
+        commands: [
+          'show ip ssh'
+        ],
+        expected:
+          'SSH should be enabled. If SSH is disabled, fix SSH-001 before continuing.'
+      },
+      {
+        title: 'Enter global configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode if necessary, then enter configuration mode.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Open the VTY configuration',
+        where: 'Global configuration mode',
+        action:
+          'Enter the virtual terminal lines used for remote management.',
+        commands: [
+          'line vty 0 4'
+        ],
+        expected:
+          'The prompt should change to (config-line)#.'
+      },
+      {
+        title: 'Allow SSH only',
+        where: 'VTY line configuration',
+        action:
+          'Remove Telnet from the accepted remote management transports.',
+        commands: [
+          'transport input ssh'
+        ],
+        expected:
+          'The VTY lines should now accept SSH instead of Telnet.'
+      },
+      {
+        title: 'Exit and verify',
+        where: 'Privileged EXEC mode',
+        action:
+          'Leave configuration mode and inspect the VTY configuration.',
+        commands: [
+          'end',
+          'show running-config | section line vty'
+        ],
+        expected:
+          'You should see "transport input ssh" and should not see Telnet enabled on the VTY lines.'
+      }
+    ]
+  },
+
+  'SSH-001': {
+    title: 'Enable secure SSH management',
+    caution:
+      'Use organization-approved usernames, secrets, domain names, and key sizes. Do not paste real credentials into NetGuard.',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and open global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Confirm hostname and domain configuration',
+        where: 'Global configuration mode',
+        action:
+          'SSH key generation requires a hostname and domain name. Configure them only if they are not already present.',
+        commands: [
+          'hostname <DEVICE_NAME>',
+          'ip domain-name <YOUR_DOMAIN>'
+        ],
+        note:
+          'Replace placeholders before running these commands. Do not unnecessarily change an existing production hostname.',
+        expected:
+          'The device should now have both a hostname and domain name.'
+      },
+      {
+        title: 'Generate an RSA key',
+        where: 'Global configuration mode',
+        action:
+          'Generate the RSA key pair used by SSH.',
+        commands: [
+          'crypto key generate rsa modulus 2048'
+        ],
+        expected:
+          'The device should report that RSA keys were generated.'
+      },
+      {
+        title: 'Require SSH version 2',
+        where: 'Global configuration mode',
+        action:
+          'Configure the device to use SSH version 2.',
+        commands: [
+          'ip ssh version 2'
+        ],
+        expected:
+          'SSH version 2 should become the configured SSH version.'
+      },
+      {
+        title: 'Configure authentication',
+        where: 'Global configuration mode',
+        action:
+          'If the device does not already use AAA, create an approved local account for SSH authentication.',
+        commands: [
+          'username <ADMIN_USER> privilege 15 secret <STRONG_SECRET>'
+        ],
+        note:
+          'If your organization uses TACACS+, RADIUS, or another AAA system, use that approved authentication method instead.',
+        expected:
+          'An authentication method should now be available for SSH login.'
+      },
+      {
+        title: 'Enable SSH on the VTY lines',
+        where: 'Global configuration mode',
+        action:
+          'Configure VTY lines to authenticate users and accept SSH.',
+        commands: [
+          'line vty 0 4',
+          'login local',
+          'transport input ssh'
+        ],
+        expected:
+          'The VTY configuration should permit authenticated SSH access.'
+      },
+      {
+        title: 'Verify SSH',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and verify the SSH service.',
+        commands: [
+          'end',
+          'show ip ssh',
+          'show running-config | section line vty'
+        ],
+        expected:
+          'SSH should show as enabled and the VTY lines should show "transport input ssh".'
+      }
+    ]
+  },
+
+  'AUTH-001': {
+    title: 'Enable password encryption',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged mode and then global configuration mode.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Enable password encryption',
+        where: 'Global configuration mode',
+        action:
+          'Enable Cisco password encryption for supported plaintext passwords stored in the configuration.',
+        commands: [
+          'service password-encryption'
+        ],
+        expected:
+          'Password encryption should now be enabled.'
+      },
+      {
+        title: 'Verify the configuration',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and confirm that the setting exists.',
+        commands: [
+          'end',
+          'show running-config | include service password-encryption'
+        ],
+        expected:
+          'The output should contain "service password-encryption".'
+      }
+    ]
+  },
+
+  'AUTH-002': {
+    title: 'Enable VTY authentication',
+    caution:
+      'Use your organization’s AAA configuration when available. Local authentication is shown as a straightforward fallback.',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Ensure an authentication source exists',
+        where: 'Global configuration mode',
+        action:
+          'If AAA is not already configured, create an approved local user.',
+        commands: [
+          'username <ADMIN_USER> privilege 15 secret <STRONG_SECRET>'
+        ],
+        note:
+          'Skip this command when the device already uses approved TACACS+, RADIUS, or another AAA configuration.',
+        expected:
+          'The device should have a valid authentication source.'
+      },
+      {
+        title: 'Open VTY configuration',
+        where: 'Global configuration mode',
+        action:
+          'Enter the virtual terminal configuration.',
+        commands: [
+          'line vty 0 4'
+        ],
+        expected:
+          'The prompt should end with (config-line)#.'
+      },
+      {
+        title: 'Require authentication',
+        where: 'VTY line configuration',
+        action:
+          'Require users to authenticate before remote access is granted.',
+        commands: [
+          'login local'
+        ],
+        expected:
+          'VTY sessions should now require authentication.'
+      },
+      {
+        title: 'Verify VTY configuration',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect the VTY lines.',
+        commands: [
+          'end',
+          'show running-config | section line vty'
+        ],
+        expected:
+          'The VTY configuration should contain an approved login method and should no longer explicitly disable authentication.'
+      }
+    ]
+  },
+
+  'AUTH-003': {
+    title: 'Configure an enable secret',
+    caution:
+      'Never use the example placeholder as an actual password.',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Configure the enable secret',
+        where: 'Global configuration mode',
+        action:
+          'Set a strong organization-approved secret for privileged EXEC access.',
+        commands: [
+          'enable secret <STRONG_SECRET>'
+        ],
+        expected:
+          'The enable secret should be stored in the running configuration.'
+      },
+      {
+        title: 'Verify without exposing the secret',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and confirm that an enable secret entry exists.',
+        commands: [
+          'end',
+          'show running-config | include ^enable secret'
+        ],
+        expected:
+          'An "enable secret" configuration line should be present.'
+      }
+    ]
+  },
+
+  'HTTP-001': {
+    title: 'Disable insecure HTTP management',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Disable the HTTP server',
+        where: 'Global configuration mode',
+        action:
+          'Disable unencrypted HTTP management access.',
+        commands: [
+          'no ip http server'
+        ],
+        expected:
+          'The plain HTTP management service should be disabled.'
+      },
+      {
+        title: 'Enable HTTPS only if required',
+        where: 'Global configuration mode',
+        action:
+          'If browser-based management is required by your organization, use HTTPS instead of HTTP.',
+        commands: [
+          'ip http secure-server'
+        ],
+        note:
+          'Skip this step if web management is not required.'
+      },
+      {
+        title: 'Verify management services',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect HTTP-related configuration.',
+        commands: [
+          'end',
+          'show running-config | include ^ip http'
+        ],
+        expected:
+          '"ip http server" should not be present. HTTPS may remain if intentionally enabled.'
+      }
+    ]
+  },
+
+  'LOG-001': {
+    title: 'Enable system logging',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Enable logging',
+        where: 'Global configuration mode',
+        action:
+          'Enable Cisco IOS system logging.',
+        commands: [
+          'logging on'
+        ],
+        expected:
+          'System logging should now be enabled.'
+      },
+      {
+        title: 'Verify logging status',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect the current logging state.',
+        commands: [
+          'end',
+          'show logging'
+        ],
+        expected:
+          'The output should show that system logging is enabled.'
+      }
+    ]
+  },
+
+  'LOG-002': {
+    title: 'Configure centralized system logging',
+    caution:
+      'Use the approved syslog server address for your environment.',
+    steps: [
+      {
+        title: 'Identify the approved syslog server',
+        where: 'Network/security operations documentation',
+        action:
+          'Obtain the IP address or hostname of the organization-approved centralized logging server.',
+        expected:
+          'You should have the approved syslog destination before changing the device.'
+      },
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Configure the remote logging destination',
+        where: 'Global configuration mode',
+        action:
+          'Send system logs to the approved centralized syslog server.',
+        commands: [
+          'logging host <SYSLOG_SERVER_IP>'
+        ],
+        note:
+          'Replace <SYSLOG_SERVER_IP> with the approved destination.',
+        expected:
+          'The logging host should be added to the running configuration.'
+      },
+      {
+        title: 'Verify centralized logging',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect the logging configuration.',
+        commands: [
+          'end',
+          'show logging',
+          'show running-config | include ^logging'
+        ],
+        expected:
+          'The approved logging host should appear in the configuration and logging status.'
+      }
+    ]
+  },
+
+  'CDP-001': {
+    title: 'Disable CDP on the affected interface',
+    caution:
+      'Disable CDP only where neighbor discovery is not operationally required.',
+    steps: [
+      {
+        title: 'Identify the affected interface',
+        where: 'NetGuard finding evidence',
+        action:
+          'Use the evidence shown above to determine which interface triggered this finding.',
+        expected:
+          'You should know the exact interface name, such as GigabitEthernet0/1.'
+      },
+      {
+        title: 'Enter interface configuration',
+        where: 'Cisco device CLI',
+        action:
+          'Open global configuration and then the affected interface.',
+        commands: [
+          'enable',
+          'configure terminal',
+          'interface <INTERFACE_NAME>'
+        ],
+        expected:
+          'The prompt should end with (config-if)#.'
+      },
+      {
+        title: 'Disable CDP on the interface',
+        where: 'Interface configuration mode',
+        action:
+          'Disable Cisco Discovery Protocol only on this interface.',
+        commands: [
+          'no cdp enable'
+        ],
+        expected:
+          'CDP should no longer operate on the selected interface.'
+      },
+      {
+        title: 'Verify',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect CDP state.',
+        commands: [
+          'end',
+          'show cdp interface'
+        ],
+        expected:
+          'The affected interface should no longer appear as CDP-enabled.'
+      }
+    ]
+  },
+
+  'INT-001': {
+    title: 'Enable an administratively disabled interface',
+    caution:
+      'Only enable the interface if it is intended to be active. Unused interfaces are often intentionally shut down.',
+    steps: [
+      {
+        title: 'Confirm the interface should be active',
+        where: 'NetGuard evidence and network design',
+        action:
+          'Check the finding evidence and confirm that the interface is actually required for normal network operation.',
+        expected:
+          'Continue only if the interface should be operational.'
+      },
+      {
+        title: 'Open interface configuration',
+        where: 'Cisco device CLI',
+        action:
+          'Enter configuration mode and select the affected interface.',
+        commands: [
+          'enable',
+          'configure terminal',
+          'interface <INTERFACE_NAME>'
+        ],
+        expected:
+          'The prompt should end with (config-if)#.'
+      },
+      {
+        title: 'Enable the interface',
+        where: 'Interface configuration mode',
+        action:
+          'Remove the administrative shutdown state.',
+        commands: [
+          'no shutdown'
+        ],
+        expected:
+          'The interface should transition toward an operational state if the physical/link conditions are valid.'
+      },
+      {
+        title: 'Verify interface state',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect interface status.',
+        commands: [
+          'end',
+          'show ip interface brief'
+        ],
+        expected:
+          'The interface should no longer show an administratively down state.'
+      }
+    ]
+  },
+
+  'INT-002': {
+    title: 'Configure an interface IP address',
+    caution:
+      'Only configure an IP address when the interface is intended to provide Layer 3 connectivity. Do not assign an IP to a Layer 2 switchport without confirming the design.',
+    steps: [
+      {
+        title: 'Confirm Layer 3 requirements',
+        where: 'Network design / addressing plan',
+        action:
+          'Confirm that the affected interface requires Layer 3 connectivity and obtain its approved IP address and subnet mask.',
+        expected:
+          'You should have an approved interface name, IP address, and subnet mask.'
+      },
+      {
+        title: 'Open interface configuration',
+        where: 'Cisco device CLI',
+        action:
+          'Enter global configuration and select the affected interface.',
+        commands: [
+          'enable',
+          'configure terminal',
+          'interface <INTERFACE_NAME>'
+        ],
+        expected:
+          'The prompt should end with (config-if)#.'
+      },
+      {
+        title: 'Configure the approved address',
+        where: 'Interface configuration mode',
+        action:
+          'Assign the approved Layer 3 address.',
+        commands: [
+          'ip address <IP_ADDRESS> <SUBNET_MASK>'
+        ],
+        expected:
+          'The interface should now contain the configured IP address.'
+      },
+      {
+        title: 'Ensure the interface is enabled',
+        where: 'Interface configuration mode',
+        action:
+          'If the interface is supposed to be active, remove the administrative shutdown state.',
+        commands: [
+          'no shutdown'
+        ],
+        expected:
+          'The interface should be allowed to transition to an operational state.'
+      },
+      {
+        title: 'Verify addressing',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and verify the interface address and status.',
+        commands: [
+          'end',
+          'show ip interface brief'
+        ],
+        expected:
+          'The affected interface should show the approved IP address.'
+      }
+    ]
+  }
+};
+
+type FindingHistory = {
+  scope: string;
+  previousScansChecked: number;
+  previousAppearances: number;
+  firstDetectedScan: number;
+  consecutiveScans: number;
+  reappeared: boolean;
+  absentBeforeReappearing: number;
+  timeline: {
+    scan_number: number;
+    present: boolean;
+  }[];
+};
+
 function AIPage() {
   const { scanId } = useParams();
+  const nav = useNavigate();
 
   const [scans, setScans] = useState<Scan[]>([]);
   const [selected, setSelected] = useState<number>(
     Number(scanId) || 0
   );
-  const [data, setData] = useState<AIResult>();
+
+  const [findings, setFindings] = useState<Finding[]>([]);
+  const [selectedFinding, setSelectedFinding] = useState<number>(0);
+
+  const [data, setData] = useState<FindingAIResult>();
+  const [loadingFindings, setLoadingFindings] = useState(false);
+  const [loadingAI, setLoadingAI] = useState(false);
+
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideStep, setGuideStep] = useState(0);
+
+  const [copiedCommand, setCopiedCommand] = useState('');
   const [err, setErr] = useState('');
+
+  const [history, setHistory] = useState<FindingHistory>();
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const historyFindingsCache =
+    useRef<Map<number, Finding[]>>(new Map());
+
+  // --------------------------------------------------
+  // LOAD SCANS
+  // --------------------------------------------------
 
   useEffect(() => {
     api.scans
@@ -529,159 +1802,1029 @@ function AIPage() {
       .catch((e) => setErr(errorMessage(e)));
   }, []);
 
+  // --------------------------------------------------
+  // LOAD FINDINGS FOR SELECTED SCAN
+  // --------------------------------------------------
+
   useEffect(() => {
     if (!selected) {
+      setFindings([]);
+      setSelectedFinding(0);
+      setData(undefined);
+      setHistory(undefined);
+      setGuideOpen(false);
+      return;
+    }
+
+    setErr('');
+    setData(undefined);
+    setHistory(undefined);
+    setSelectedFinding(0);
+    setGuideOpen(false);
+    setGuideStep(0);
+    setLoadingFindings(true);
+
+    api.scans
+      .findings(selected)
+      .then((result) => {
+        setFindings(result.findings);
+
+        if (result.findings[0]) {
+          setSelectedFinding(
+            result.findings[0].finding_id
+          );
+        }
+      })
+      .catch((e) => {
+        setFindings([]);
+        setErr(errorMessage(e));
+      })
+      .finally(() => {
+        setLoadingFindings(false);
+      });
+  }, [selected]);
+
+  // --------------------------------------------------
+  // LOAD AI EXPLANATION FOR ONE FINDING
+  // --------------------------------------------------
+
+  useEffect(() => {
+    if (!selected || !selectedFinding) {
       setData(undefined);
       return;
     }
 
     setErr('');
+    setData(undefined);
+    setHistory(undefined);
+    setGuideOpen(false);
+    setGuideStep(0);
+    setLoadingAI(true);
 
-    api.scans
-      .ai(selected)
+    withMinDelay(
+      api.scans.findingAI(
+        selected,
+        selectedFinding
+      ),
+      900
+    )
       .then(setData)
       .catch((e) => {
         setData(undefined);
         setErr(errorMessage(e));
+      })
+      .finally(() => {
+        setLoadingAI(false);
       });
-  }, [selected]);
+  }, [selected, selectedFinding]);
+
+  // --------------------------------------------------
+  // CURRENT SCAN / FINDING
+  // --------------------------------------------------
+
+  const selectedScan = scans.find(
+    (scan) =>
+      scan.scan_id === selected
+  );
+
+  const selectedFindingData = findings.find(
+    (finding) =>
+      finding.finding_id === selectedFinding
+  );
+
+  // --------------------------------------------------
+  // HISTORICAL CONTEXT
+  // --------------------------------------------------
+
+  useEffect(() => {
+    if (
+      !selected ||
+      !selectedFinding ||
+      !selectedScan ||
+      !data
+    ) {
+      setHistory(undefined);
+      setHistoryLoading(false);
+      return;
+    }
+
+    const activeRuleId = data.rule_id;
+    const activeScanNumber = selectedScan.scan_number;
+
+    const currentDevice =
+      selectedScan.configuration?.device_name
+        ?.trim()
+        .toLowerCase();
+
+    const currentConfigurationId =
+      selectedScan.configuration?.configuration_id;
+
+    const previousScans = scans
+      .filter((scan) => {
+        if (
+          scan.status !== 'Completed' ||
+          scan.scan_id === selectedScan.scan_id ||
+          scan.scan_number >= selectedScan.scan_number
+        ) {
+          return false;
+        }
+
+        const scanDevice =
+          scan.configuration?.device_name
+            ?.trim()
+            .toLowerCase();
+
+        // Prefer device identity when hostname is available.
+        if (currentDevice) {
+          return scanDevice === currentDevice;
+        }
+
+        // Conservative fallback:
+        // compare only scans tied to the same configuration.
+        return (
+          currentConfigurationId !== undefined &&
+          scan.configuration?.configuration_id ===
+            currentConfigurationId
+        );
+      })
+      .sort(
+        (a, b) =>
+          a.scan_number - b.scan_number
+      );
+
+    const scope = currentDevice
+      ? `Device: ${
+          selectedScan.configuration?.device_name
+        }`
+      : `Configuration #${
+          currentConfigurationId ?? 'Unknown'
+        }`;
+
+    if (previousScans.length === 0) {
+      setHistoryLoading(false);
+
+      setHistory({
+        scope,
+        previousScansChecked: 0,
+        previousAppearances: 0,
+        firstDetectedScan:
+          selectedScan.scan_number,
+        consecutiveScans: 1,
+        reappeared: false,
+        absentBeforeReappearing: 0,
+        timeline: []
+      });
+
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadHistory() {
+      setHistoryLoading(true);
+
+      try {
+        const timeline = await Promise.all(
+          previousScans.map(async (scan) => {
+            let scanFindings =
+              historyFindingsCache.current.get(
+                scan.scan_id
+              );
+
+            if (!scanFindings) {
+              const result =
+                await api.scans.findings(
+                  scan.scan_id
+                );
+
+              scanFindings = result.findings;
+
+              historyFindingsCache.current.set(
+                scan.scan_id,
+                scanFindings
+              );
+            }
+
+            return {
+              scan_number: scan.scan_number,
+              present: scanFindings.some(
+                (finding) =>
+                  finding.rule_id ===
+                  activeRuleId
+              )
+            };
+          })
+        );
+
+        if (cancelled) {
+          return;
+        }
+
+        const previousAppearances =
+          timeline.filter(
+            (item) => item.present
+          );
+
+        const firstPreviousAppearance =
+          previousAppearances[0];
+
+        const firstDetectedScan =
+          firstPreviousAppearance
+          ? firstPreviousAppearance.scan_number
+          : activeScanNumber;
+
+        // Current scan counts as one.
+        let consecutiveScans = 1;
+
+        // Walk backwards through comparable scans until
+        // we reach a scan where the rule was absent.
+        for (
+          let index = timeline.length - 1;
+          index >= 0;
+          index--
+        ) {
+          if (!timeline[index].present) {
+            break;
+          }
+
+          consecutiveScans++;
+        }
+
+        // Used to explain findings that disappeared
+        // and then came back.
+        let absentBeforeReappearing = 0;
+
+        for (
+          let index = timeline.length - 1;
+          index >= 0;
+          index--
+        ) {
+          if (timeline[index].present) {
+            break;
+          }
+
+          absentBeforeReappearing++;
+        }
+
+        const appearedEarlier =
+          previousAppearances.length > 0;
+
+        const latestPrevious =
+          timeline[timeline.length - 1];
+
+        const reappeared =
+          appearedEarlier &&
+          latestPrevious !== undefined &&
+          !latestPrevious.present;
+
+        setHistory({
+          scope,
+          previousScansChecked:
+            timeline.length,
+          previousAppearances:
+            previousAppearances.length,
+          firstDetectedScan,
+          consecutiveScans,
+          reappeared,
+          absentBeforeReappearing,
+          timeline
+        });
+      } catch {
+        if (!cancelled) {
+          setHistory(undefined);
+        }
+      } finally {
+        if (!cancelled) {
+          setHistoryLoading(false);
+        }
+      }
+    }
+
+    loadHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selected,
+    selectedFinding,
+    data,
+    scans
+  ]);
+
+  // --------------------------------------------------
+  // AI SECTIONS
+  // --------------------------------------------------
+
+  const recommendedFix = data
+    ? cleanAI(
+        extractAISection(
+          data.analysis.ai_explanation,
+          'HOW TO FIX'
+        )
+      )
+    : '';
+
+  const verification = data
+    ? cleanAI(
+        extractAISection(
+          data.analysis.ai_explanation,
+          'VERIFICATION'
+        )
+      )
+    : '';
+
+  const whyItMatters = data
+    ? cleanAI(
+        extractAISection(
+          data.analysis.ai_explanation,
+          'WHY IT MATTERS'
+        )
+      )
+    : '';
+
+  // --------------------------------------------------
+  // REMEDIATION GUIDE
+  // --------------------------------------------------
+
+  const remediationGuide =
+    data
+      ? REMEDIATION_GUIDES[data.rule_id]
+      : undefined;
+
+  const currentGuideStep =
+    remediationGuide?.steps[guideStep];
+
+  async function copyCommand(
+    command: string
+  ) {
+    try {
+      await navigator.clipboard.writeText(
+        command
+      );
+
+      setCopiedCommand(command);
+
+      setTimeout(() => {
+        setCopiedCommand('');
+      }, 1200);
+    } catch {
+      setErr(
+        'Could not copy the command automatically.'
+      );
+    }
+  }
+
+  function openGuide() {
+    setGuideStep(0);
+    setGuideOpen(true);
+  }
+
+  function closeGuide() {
+    setGuideOpen(false);
+    setGuideStep(0);
+  }
+
+  function previousGuideStep() {
+    setGuideStep((step) =>
+      Math.max(step - 1, 0)
+    );
+  }
+
+  function nextGuideStep() {
+    if (!remediationGuide) {
+      return;
+    }
+
+    setGuideStep((step) =>
+      Math.min(
+        step + 1,
+        remediationGuide.steps.length - 1
+      )
+    );
+  }
+
+  // --------------------------------------------------
+  // UI
+  // --------------------------------------------------
 
   return (
     <>
       <PageTitle
         eyebrow="NETGUARD AI"
         title="Explain the evidence"
-        body="NetGuard detected each finding. AI adds context to help your team understand and remediate it."
+        body="NetGuard detects findings deterministically. AI explains the issue while historical context and guided remediation help the operator act on it."
       />
 
       <div className="toolbar">
+
+        {/* SCAN SELECTOR */}
         <select
           value={selected}
-          onChange={(e) => setSelected(Number(e.target.value))}
+          onChange={(e) => {
+            setSelected(
+              Number(e.target.value)
+            );
+
+            setGuideOpen(false);
+            setGuideStep(0);
+            setHistory(undefined);
+          }}
         >
-          <option value={0}>Select a scan</option>
+          <option value={0}>
+            Select a scan
+          </option>
 
           {scans.map((scan) => (
             <option
               key={scan.scan_id}
               value={scan.scan_id}
             >
-              Scan {scan.scan_id} · {scan.ai_mode}
+              Scan #{scan.scan_number}
+              {' · '}
+              {scan.ai_mode}
             </option>
           ))}
         </select>
 
-        {data && (
+        {/* FINDING SELECTOR */}
+        <select
+          value={selectedFinding}
+          disabled={
+            !selected ||
+            loadingFindings ||
+            findings.length === 0
+          }
+          onChange={(e) => {
+            setSelectedFinding(
+              Number(e.target.value)
+            );
+
+            setGuideOpen(false);
+            setGuideStep(0);
+            setHistory(undefined);
+          }}
+        >
+          <option value={0}>
+            {loadingFindings
+              ? 'Loading findings...'
+              : 'Select a finding'}
+          </option>
+
+          {findings.map((finding) => (
+            <option
+              key={finding.finding_id}
+              value={finding.finding_id}
+            >
+              {finding.rule_id}
+              {' · '}
+              {finding.title}
+            </option>
+          ))}
+        </select>
+
+        {selectedScan && (
           <Badge tone="green">
-            Provider: {data.ai_mode}
+            Provider: {selectedScan.ai_mode}
+          </Badge>
+        )}
+
+        {data && (
+          <Badge tone={data.cached ? 'neutral' : 'green'}>
+            {data.cached
+              ? `Cached · ${data.cache_source || 'saved analysis'}`
+              : `Generated · ${data.ai_mode}`}
           </Badge>
         )}
       </div>
 
-      {err && <ErrorBox message={err} />}
+      {err && (
+        <ErrorBox message={err} />
+      )}
 
       {!selected ? (
-        <Empty title="Select a scan to view explanations." />
-      ) : !data ? (
+        <Empty
+          title="Select a scan to view explanations."
+        />
+      ) : loadingFindings ? (
         <div className="loading">
           <RefreshCw className="spin" />
-          Loading AI explanations…
+          Loading findings…
         </div>
-      ) : data.analysis.length === 0 ? (
-        <Empty title="No findings are available for this scan." />
+      ) : findings.length === 0 ? (
+        <Empty
+          title="No findings are available for this scan."
+        />
+      ) : loadingAI ? (
+        <div className="loading operation-loading ai-loading">
+          <div className="ai-orbit"><Brain size={20}/><span/><span/></div>
+          <div><b>Preparing explanation</b><span>Grounding the explanation in the deterministic finding and its evidence…</span></div>
+        </div>
+      ) : !data ? (
+        <Empty
+          title="Select a finding to generate an explanation."
+        />
       ) : (
         <div className="ai-list">
-          {data.analysis.map((item) => (
-            <article
-              className="panel ai-card"
-              key={item.finding_id}
-            >
-              <div>
-                <Badge tone="neutral">
-                  {item.rule_id}
-                </Badge>
 
-                <span className="eyebrow">
-                  NETGUARD DETECTED THIS FINDING
-                </span>
-              </div>
+          {/* ==========================================
+              AI EXPLANATION
+          ========================================== */}
 
-              <h2>{item.analysis.title}</h2>
+          <article className="panel ai-card">
 
+            <div>
               <Badge tone="neutral">
-                {item.analysis.severity}
+                {data.rule_id}
               </Badge>
 
+              <span className="eyebrow">
+                NETGUARD DETECTED THIS FINDING
+              </span>
+            </div>
+
+            <h2>
+              {data.analysis.title}
+            </h2>
+
+            <Badge tone="neutral">
+              {data.analysis.severity}
+            </Badge>
+
+            {/* WHAT IS WRONG */}
+            <div className="ai-section">
+              <span className="eyebrow">
+                WHAT IS WRONG
+              </span>
+
+              <p>
+                {data.analysis.what_is_wrong}
+              </p>
+            </div>
+
+            {/* WHY IT MATTERS */}
+            <div className="ai-section">
+              <span className="eyebrow">
+                WHY IT MATTERS
+              </span>
+
+              <p>
+                {whyItMatters}
+              </p>
+            </div>
+
+            {/* RECOMMENDED FIX */}
+            <div className="ai-section">
+              <span className="eyebrow">
+                RECOMMENDED FIX
+              </span>
+
+              <p>
+                {recommendedFix}
+              </p>
+            </div>
+
+            {/* VERIFICATION */}
+            <div className="ai-section">
+              <span className="eyebrow">
+                VERIFICATION
+              </span>
+
+              <p>
+                {verification}
+              </p>
+            </div>
+
+            {/* EVIDENCE */}
+            {data.analysis.evidence && (
               <div className="ai-section">
                 <span className="eyebrow">
-                  WHAT IS WRONG
+                  EVIDENCE
                 </span>
 
-                <p>
-                  {item.analysis.what_is_wrong}
-                </p>
+                <pre>
+                  {cleanAI(
+                    data.analysis.evidence
+                  )}
+                </pre>
               </div>
+            )}
 
-              <div className="ai-section">
-                <span className="eyebrow">
-                  WHY IT MATTERS
-                </span>
+            {/* ======================================
+                HISTORICAL CONTEXT
+            ====================================== */}
 
+            <div className="ai-section">
+
+              <span className="eyebrow">
+                HISTORICAL CONTEXT
+              </span>
+
+              {historyLoading ? (
+                <div className="loading">
+                  <RefreshCw className="spin" />
+                  Checking previous scans…
+                </div>
+              ) : history ? (
+                <>
+                  <div className="metadata">
+
+                    <span>
+                      HISTORY SCOPE
+                      <strong>
+                        {history.scope}
+                      </strong>
+                    </span>
+
+                    <span>
+                      FIRST DETECTED
+                      <strong>
+                        Scan #
+                        {history.firstDetectedScan}
+                      </strong>
+                    </span>
+
+                    <span>
+                      PRIOR APPEARANCES
+                      <strong>
+                        {history.previousAppearances}
+                        {' / '}
+                        {history.previousScansChecked}
+                      </strong>
+                    </span>
+
+                    <span>
+                      CURRENT STREAK
+                      <strong>
+                        {history.consecutiveScans}
+                        {' '}
+                        scan
+                        {history.consecutiveScans !== 1
+                          ? 's'
+                          : ''}
+                      </strong>
+                    </span>
+
+                  </div>
+
+                  <p>
+                    {history.previousScansChecked === 0
+                      ? 'This is the first available comparable scan, so there is no earlier history for this finding.'
+
+                      : history.previousAppearances === 0
+                        ? `This finding was not detected in the previous ${
+                            history.previousScansChecked
+                          } comparable scan${
+                            history.previousScansChecked !== 1
+                              ? 's'
+                              : ''
+                          }.`
+
+                        : history.reappeared
+                          ? `This finding has reappeared. It was previously detected, then was not detected for ${
+                              history.absentBeforeReappearing
+                            } scan${
+                              history.absentBeforeReappearing !== 1
+                                ? 's'
+                                : ''
+                            } before appearing again.`
+
+                          : history.consecutiveScans > 1
+                            ? `This finding is persistent and has been detected in ${
+                                history.consecutiveScans
+                              } consecutive comparable scans.`
+
+                            : 'This finding has appeared previously in the available scan history.'}
+                  </p>
+
+                  {/* SCAN TIMELINE */}
+                  {history.timeline.length > 0 && (
+                    <div className="metadata">
+
+                      {history.timeline.map(
+                        (item) => (
+                          <span
+                            key={
+                              item.scan_number
+                            }
+                          >
+                            SCAN #
+                            {item.scan_number}
+
+                            <strong>
+                              {item.present
+                                ? 'Detected'
+                                : 'Not detected'}
+                            </strong>
+                          </span>
+                        )
+                      )}
+
+                      <span>
+                        SCAN #
+                        {selectedScan?.scan_number}
+
+                        <strong>
+                          Detected
+                        </strong>
+                      </span>
+
+                    </div>
+                  )}
+
+                </>
+              ) : (
                 <p>
-                  {cleanAI(extractAISection(
-                    item.analysis.ai_explanation,
-                    'WHY IT MATTERS'
-                  ))}
+                  Historical context is unavailable
+                  for this finding.
                 </p>
-              </div>
+              )}
+            </div>
 
-              <div className="ai-section">
-                <span className="eyebrow">
-                  HOW TO FIX
-                </span>
+            {/* GUIDE BUTTON */}
+            {remediationGuide && (
+              <button
+                className="primary"
+                onClick={openGuide}
+              >
+                Guide Me Through the Fix
+                <ArrowUpRight size={17} />
+              </button>
+            )}
 
-                <p>
-                  {cleanAI(extractAISection(
-                    item.analysis.ai_explanation,
-                    'HOW TO FIX'
-                  ))}
-                </p>
-              </div>
+          </article>
 
-              <div className="ai-section">
-                <span className="eyebrow">
-                  VERIFICATION
-                </span>
+          {/* ==========================================
+              DETERMINISTIC REMEDIATION RUNBOOK
+          ========================================== */}
 
-                <p>
-                  {cleanAI(extractAISection(
-                    item.analysis.ai_explanation,
-                    'VERIFICATION'
-                  ))}
-                </p>
-              </div>
+          {guideOpen &&
+            remediationGuide &&
+            currentGuideStep && (
+              <article className="panel ai-card remediation-card">
 
-              {item.analysis.evidence && (
-                <div className="ai-section">
-                  <span className="eyebrow">
-                    EVIDENCE
+                <div className="section-heading">
+
+                  <div>
+                    <span className="eyebrow">
+                      GUIDED REMEDIATION
+                    </span>
+
+                    <h2>
+                      {remediationGuide.title}
+                    </h2>
+                  </div>
+
+                  <Badge tone="green">
+                    Deterministic runbook
+                  </Badge>
+
+                </div>
+
+                {/* GUIDE METADATA */}
+                <div className="metadata">
+
+                  <span>
+                    RULE
+                    <strong>
+                      {data.rule_id}
+                    </strong>
                   </span>
 
-                  <p>{cleanAI(item.analysis.evidence)}</p>
-                </div>
-              )}
-
-              {item.analysis.remediation && (
-                <div className="ai-section">
-                  <span className="eyebrow">
-                    REMEDIATION
+                  <span>
+                    STEP
+                    <strong>
+                      {guideStep + 1}
+                      {' / '}
+                      {
+                        remediationGuide
+                          .steps.length
+                      }
+                    </strong>
                   </span>
 
-                  <p>{cleanAI(item.analysis.remediation)}</p>
+                  <span className="remediation-progress-meta">
+                    PROGRESS
+                    <strong>
+                      {Math.round(((guideStep + 1) / remediationGuide.steps.length) * 100)}%
+                    </strong>
+                  </span>
+
+                  <span>
+                    SEVERITY
+                    <strong>
+                      {data.analysis.severity}
+                    </strong>
+                  </span>
+
                 </div>
-              )}
-            </article>
-          ))}
+
+                <div className="remediation-progress" aria-hidden="true">
+                  <span style={{width: `${((guideStep + 1) / remediationGuide.steps.length) * 100}%`}} />
+                </div>
+
+                {/* CAUTION */}
+                {remediationGuide.caution && (
+                  <div className="error">
+                    <AlertTriangle size={18} />
+
+                    <span>
+                      {
+                        remediationGuide
+                          .caution
+                      }
+                    </span>
+                  </div>
+                )}
+
+                {/* RULE REMEDIATION */}
+                {guideStep === 0 &&
+                  selectedFindingData?.remediation && (
+                    <div className="ai-section">
+
+                      <span className="eyebrow">
+                        RULE REMEDIATION
+                      </span>
+
+                      <p>
+                        {
+                          selectedFindingData
+                            .remediation
+                        }
+                      </p>
+
+                    </div>
+                  )}
+
+                {/* STEP TITLE */}
+                <div className="ai-section">
+
+                  <span className="eyebrow">
+                    STEP {guideStep + 1}
+                  </span>
+
+                  <h2>
+                    {currentGuideStep.title}
+                  </h2>
+
+                </div>
+
+                {/* WHERE */}
+                <div className="ai-section">
+
+                  <span className="eyebrow">
+                    WHERE
+                  </span>
+
+                  <p>
+                    {currentGuideStep.where}
+                  </p>
+
+                </div>
+
+                {/* ACTION */}
+                <div className="ai-section">
+
+                  <span className="eyebrow">
+                    WHAT TO DO
+                  </span>
+
+                  <p>
+                    {currentGuideStep.action}
+                  </p>
+
+                </div>
+
+                {/* COMMANDS */}
+                {currentGuideStep.commands &&
+                  currentGuideStep.commands.length >
+                    0 && (
+                    <div className="ai-section">
+
+                      <span className="eyebrow">
+                        COMMANDS
+                      </span>
+
+                      {currentGuideStep.commands.map(
+                        (
+                          command,
+                          index
+                        ) => (
+                          <div
+                            key={`${command}-${index}`}
+                          >
+
+                            <pre>
+                              {command}
+                            </pre>
+
+                            <button
+                              className="secondary"
+                              onClick={() =>
+                                copyCommand(
+                                  command
+                                )
+                              }
+                            >
+                              {copiedCommand ===
+                              command
+                                ? 'Copied ✓'
+                                : 'Copy command'}
+                            </button>
+
+                          </div>
+                        )
+                      )}
+
+                    </div>
+                  )}
+
+                {/* IMPORTANT NOTE */}
+                {currentGuideStep.note && (
+                  <div className="ai-section">
+
+                    <span className="eyebrow">
+                      IMPORTANT
+                    </span>
+
+                    <p>
+                      {currentGuideStep.note}
+                    </p>
+
+                  </div>
+                )}
+
+                {/* EXPECTED RESULT */}
+                {currentGuideStep.expected && (
+                  <div className="ai-section">
+
+                    <span className="eyebrow">
+                      EXPECTED RESULT
+                    </span>
+
+                    <p>
+                      {
+                        currentGuideStep
+                          .expected
+                      }
+                    </p>
+
+                  </div>
+                )}
+
+                {/* CONTROLS */}
+                <div className="modal-actions">
+
+                  <button
+                    className="secondary"
+                    onClick={closeGuide}
+                  >
+                    Close Guide
+                  </button>
+
+                  {guideStep > 0 && (
+                    <button
+                      className="secondary"
+                      onClick={
+                        previousGuideStep
+                      }
+                    >
+                      ← Previous
+                    </button>
+                  )}
+
+                  {guideStep <
+                  remediationGuide.steps.length -
+                    1 ? (
+                    <button
+                      className="primary"
+                      onClick={nextGuideStep}
+                    >
+                      Mark Complete & Next
+                      <ArrowUpRight
+                        size={16}
+                      />
+                    </button>
+                  ) : (
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        nav('/simulator')
+                      }
+                    >
+                      Test in Configuration
+                      Simulator
+                      <FlaskConical
+                        size={17}
+                      />
+                    </button>
+                  )}
+
+                </div>
+
+              </article>
+            )}
+
         </div>
       )}
     </>
@@ -694,6 +2837,7 @@ function FindingsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
   const [err, setErr] = useState('');
+
 
   useEffect(() => {
     api.scans.list()
@@ -747,7 +2891,7 @@ function FindingsPage() {
 
           {scans.map((scan) => (
             <option key={scan.scan_id} value={scan.scan_id}>
-              Scan {scan.scan_id} · {scan.ai_mode}
+              Scan {scan.scan_number} · {scan.ai_mode}
             </option>
           ))}
         </select>
@@ -851,7 +2995,7 @@ function ReportsPage() {
         >
           {scans.map((scan) => (
             <option key={scan.scan_id} value={scan.scan_id}>
-              Scan {scan.scan_id} · {scan.ai_mode}
+              Scan {scan.scan_number} · {scan.ai_mode}
             </option>
           ))}
         </select>
@@ -888,7 +3032,7 @@ function ReportsPage() {
               <p>
                 {report.configuration?.filename || 'Configuration'}
                 {' · '}
-                Scan {report.report.scan_id}
+                Scan #{report.report.scan_number}
               </p>
 
               <p>
@@ -1213,5 +3357,1045 @@ function FunctionalSettings({user,onLogout,theme,setTheme}:{user:User;onLogout:(
 const helpTopics=[['What is NetGuard?','NetGuard is an evidence-led configuration security console. It uses the backend compliance engine as the source of truth for vendor detection, findings, scores, remediation, and reports.'],['How the workflow works','Upload configuration → Vendor detection → Compliance scan → Findings → AI explanation → Report. Each step is backed by the authenticated backend and uses your real configuration data.'],['Severity, risk, and compliance','High, Medium, and Low describe finding severity returned by the compliance engine. Risk score represents exposure according to the engine; compliance score represents the measured compliance posture. Neither is generated in the frontend.'],['Using Findings and status updates','Select a scan in Findings, filter by severity or status, and expand a finding to review what is wrong, evidence, framework, control, and remediation. Change status to Open, In Progress, or Resolved; the update is saved through the backend.'],['Configuration Simulator','Choose an uploaded configuration as the baseline, paste a proposed configuration, and run a what-if analysis. The original stored configuration is never modified.'],['AI providers','None skips explanation generation. Local Llama uses the configured local provider. NVIDIA NIM uses the configured NVIDIA provider. AI explains findings NetGuard has already detected; it does not create or change findings or scores.'],['Common problems','Use a supported file extension, keep files under 5 MB, and ensure the backend is running at the configured API URL. A session-expired message means you should sign in again.'],['Upload limitations and privacy','Only .txt, .cfg, and .conf files up to 5 MB are accepted. Uploaded configurations are processed by the authenticated backend for your account; avoid uploading unrelated secrets or files.']];
 function FunctionalHelp(){const [query,setQuery]=useState('');const [open,setOpen]=useState<number|null>(null);const topics=helpTopics.filter(([title,body])=>(title+' '+body).toLowerCase().includes(query.toLowerCase()));return <><PageTitle eyebrow="SUPPORT CENTRE" title="Help & Support" body="Understand the NetGuard workflow, outputs, and safe review practices."/><div className="help-search"><Search size={17}/><input aria-label="Search help" placeholder="Search the NetGuard help centre…" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="help-grid">{topics.map(([title,body],i)=><article className={`help-card ${open===i?'expanded':''}`} key={title}><button onClick={()=>setOpen(open===i?null:i)} aria-expanded={open===i}><span>{title}</span><ChevronDown size={16}/></button>{open===i&&<p>{body}</p>}</article>)}</div>{!topics.length&&<Empty title="No help topics match your search." body="Try a different term such as upload, score, AI, or simulator."/>}</>}
 function FunctionalProfile({user,onLogout}:{user:User;onLogout:()=>Promise<void>}){const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [passwordOpen,setPasswordOpen]=useState(false);const [passwordBusy,setPasswordBusy]=useState(false);const [passwordSuccess,setPasswordSuccess]=useState('');const [passwordError,setPasswordError]=useState('');const [values,setValues]=useState({current_password:'',new_password:'',confirm_password:''});const [visible,setVisible]=useState({current:false,new:false,confirm:false});async function all(){setBusy(true);setErr('');try{await api.auth.logoutAll();await onLogout()}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}function closePassword(){if(passwordBusy)return;setPasswordOpen(false);setPasswordError('');setPasswordSuccess('');setValues({current_password:'',new_password:'',confirm_password:''})}async function submitPassword(e:React.FormEvent){e.preventDefault();setPasswordError('');setPasswordSuccess('');if(!values.current_password||!values.new_password||!values.confirm_password){setPasswordError('All password fields are required.');return}if(values.new_password.length<8){setPasswordError('New password must be at least 8 characters.');return}if(values.new_password!==values.confirm_password){setPasswordError('New password and confirmation must match.');return}setPasswordBusy(true);try{await api.auth.changePassword({current_password:values.current_password,new_password:values.new_password});setValues({current_password:'',new_password:'',confirm_password:''});setPasswordSuccess('Password changed successfully.');setTimeout(()=>{setPasswordOpen(false);setPasswordSuccess('')},1600)}catch(e){setPasswordError(errorMessage(e))}finally{setPasswordBusy(false)}}const field=(key:'current_password'|'new_password'|'confirm_password',label:string,showKey:'current'|'new'|'confirm')=><label>{label}<span className="password-field"><input type={visible[showKey]?'text':'password'} value={values[key]} onChange={e=>setValues({...values,[key]:e.target.value})} autoComplete={key==='current_password'?'current-password':'new-password'} disabled={passwordBusy}/><button type="button" aria-label={visible[showKey]?`Hide ${label}`:`Show ${label}`} onClick={()=>setVisible({...visible,[showKey]:!visible[showKey]})}>{visible[showKey]?<EyeOff size={16}/>:<Eye size={16}/>}</button></span></label>;return <><PageTitle eyebrow="OPERATOR PROFILE" title="Profile" body="Your authenticated NetGuard account and session controls."/><div className="panel profile-hero"><div className="profile-header"><div className="profile-icon"><UserCircle size={52}/></div><div><span className="eyebrow">NETGUARD OPERATOR</span><h2>{user.full_name}</h2><p>{user.email}</p></div></div><Badge tone="green">Authenticated</Badge></div><div className="panel"><div className="section-heading"><div><span className="eyebrow">ACCOUNT DETAILS</span><h2>Identity and access</h2></div></div><div className="metadata"><span>FULL NAME<strong>{user.full_name}</strong></span><span>EMAIL ADDRESS<strong>{user.email}</strong></span><span>OPERATOR ID<strong>{user.id}</strong></span><span>AUTHENTICATION<strong>Session active</strong></span></div><div className="profile-actions"><NavLink className="secondary" to="/settings"><Settings size={16}/>Open settings</NavLink><button className="secondary" onClick={()=>{setPasswordOpen(true);setPasswordError('');setPasswordSuccess('')}}>Change password</button><button className="secondary" disabled={busy} onClick={all}>{busy?'Signing out…':'Log out all sessions'}</button></div>{passwordOpen&&<div className="password-panel"><div className="section-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div><button className="icon-btn" onClick={closePassword} aria-label="Close password form">×</button></div><form className="password-form" onSubmit={submitPassword}>{field('current_password','Current password','current')}{field('new_password','New password','new')}{field('confirm_password','Confirm new password','confirm')}{passwordError&&<ErrorBox message={passwordError}/>} {passwordSuccess&&<div className="success-line"><CheckCircle2 size={16}/>{passwordSuccess}</div>}<div className="profile-actions"><button type="button" className="secondary" onClick={closePassword} disabled={passwordBusy}>Cancel</button><button type="submit" className="primary" disabled={passwordBusy}>{passwordBusy?'Changing password…':'Change password'}</button></div></form></div>}{err&&<ErrorBox message={err}/>}</div></>}
-function App(){const [theme,setTheme]=useState<Theme>((localStorage.getItem("netguard_theme") as Theme)||"dark");const [user,setUser]=useState<any>();const [checking,setChecking]=useState(true);const nav=useNavigate();useEffect(()=>{applyTheme(theme);const media=window.matchMedia('(prefers-color-scheme: light)');const listener=()=>{if(theme==='system')applyTheme('system')};media.addEventListener('change',listener);return()=>media.removeEventListener('change',listener)},[theme]);useEffect(()=>{api.auth.me().then(setUser).catch(()=>setUser(null)).finally(()=>setChecking(false))},[]);if(checking)return <div className="loading full-page"><RefreshCw className="spin"/>Checking secure session…</div>;if(!user)return <Routes><Route path="/login" element={<Auth mode="login" onAuthenticated={setUser}/>}/><Route path="/register" element={<Auth mode="register"/>}/><Route path="*" element={<Navigate to="/login"/>}/></Routes>;const logout=async()=>{await api.auth.logout();setUser(null);nav('/login')};return <Routes><Route path="*" element={<Shell user={user} onLogout={logout}><Routes><Route path="/" element={<Navigate to="/dashboard"/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/upload" element={<UploadPage/>}/><Route path="/findings" element={<FindingsPage/>}/><Route path="/reports" element={<ReportsPage/>}/><Route path="/history" element={<HistoryPage/>}/><Route path="/simulator" element={<SimulatorPage/>}/><Route path="/ai" element={<AIPage/>}/><Route path="/scans/:scanId" element={<ScanPage/>}/><Route path="/scans/:scanId/report" element={<ReportPage/>}/><Route path="/scans/:scanId/ai" element={<AIPage/>}/><Route path="/settings" element={<FunctionalSettings user={user} onLogout={logout} theme={theme} setTheme={setTheme}/>}/><Route path="/help" element={<FunctionalHelp/>}/><Route path="/profile" element={<FunctionalProfile user={user} onLogout={logout}/>}/><Route path="*" element={<Navigate to="/dashboard"/>}/></Routes></Shell>}/></Routes>}
+type PolicyPack = {
+  id: string;
+  name: string;
+  description: string;
+  rule_ids: string[];
+};
+
+const POLICY_CONTROLS = [
+  ['TELNET-001', 'Telnet prohibited', 'Management Access', 'High'],
+  ['SSH-001', 'SSH management required', 'Management Access', 'Medium'],
+  ['HTTP-001', 'HTTP management prohibited', 'Management Access', 'High'],
+  ['AUTH-001', 'Password encryption required', 'Authentication', 'Medium'],
+  ['AUTH-002', 'VTY authentication required', 'Authentication', 'High'],
+  ['AUTH-003', 'Enable secret required', 'Authentication', 'High'],
+  ['LOG-001', 'System logging required', 'Logging', 'Medium'],
+  ['LOG-002', 'Centralized logging required', 'Logging', 'Medium'],
+  ['CDP-001', 'CDP restricted', 'Network Discovery', 'Medium'],
+  ['INT-001', 'Required interfaces enabled', 'Interfaces', 'Low']
+] as const;
+
+function PolicyStudioPage() {
+  const [policies, setPolicies] =
+    useState<PolicyPack[]>(() => {
+      try {
+        return JSON.parse(
+          localStorage.getItem(
+            'netguard_policy_packs'
+          ) || '[]'
+        );
+      } catch {
+        return [];
+      }
+    });
+
+  const [name, setName] = useState('');
+
+  const [description, setDescription] =
+    useState('');
+
+  const [selectedRules, setSelectedRules] =
+    useState<string[]>([]);
+
+  const [selectedPolicyId, setSelectedPolicyId] =
+    useState('');
+
+  const [editingPolicyId, setEditingPolicyId] =
+    useState('');
+
+  const [scans, setScans] =
+    useState<Scan[]>([]);
+
+  const [selectedScan, setSelectedScan] =
+    useState(0);
+
+  const [evaluation, setEvaluation] =
+    useState<PolicyEvaluation>();
+
+  const [busy, setBusy] =
+    useState(false);
+
+  const [err, setErr] =
+    useState('');
+
+  // --------------------------------------------------
+  // LOAD COMPLETED SCANS
+  // --------------------------------------------------
+
+  useEffect(() => {
+    api.scans
+      .list()
+      .then((result) => {
+        const completed = result.filter(
+          (scan) =>
+            scan.status === 'Completed'
+        );
+
+        setScans(completed);
+
+        if (completed[0]) {
+          setSelectedScan(
+            completed[0].scan_id
+          );
+        }
+      })
+      .catch((e) =>
+        setErr(errorMessage(e))
+      );
+  }, []);
+
+  // --------------------------------------------------
+  // SAVE POLICIES TO LOCAL STORAGE
+  // --------------------------------------------------
+
+  function persist(
+    next: PolicyPack[]
+  ) {
+    setPolicies(next);
+
+    localStorage.setItem(
+      'netguard_policy_packs',
+      JSON.stringify(next)
+    );
+  }
+
+  // --------------------------------------------------
+  // RULE SELECTION
+  // --------------------------------------------------
+
+  function toggleRule(
+    ruleId: string
+  ) {
+    setSelectedRules((current) =>
+      current.includes(ruleId)
+        ? current.filter(
+            (id) => id !== ruleId
+          )
+        : [...current, ruleId]
+    );
+  }
+
+  // --------------------------------------------------
+  // CREATE / UPDATE POLICY
+  // --------------------------------------------------
+
+  function savePolicy() {
+    const cleanName =
+      name.trim();
+
+    if (!cleanName) {
+      setErr(
+        'Give the policy pack a name.'
+      );
+      return;
+    }
+
+    if (
+      selectedRules.length === 0
+    ) {
+      setErr(
+        'Select at least one deterministic control.'
+      );
+      return;
+    }
+
+    // EDIT EXISTING POLICY
+    if (editingPolicyId) {
+      const next =
+        policies.map(
+          (policy) =>
+            policy.id ===
+            editingPolicyId
+              ? {
+                  ...policy,
+                  name:
+                    cleanName,
+                  description:
+                    description.trim(),
+                  rule_ids:
+                    [...selectedRules]
+                }
+              : policy
+        );
+
+      persist(next);
+
+      setSelectedPolicyId(
+        editingPolicyId
+      );
+
+      setEditingPolicyId('');
+    }
+
+    // CREATE NEW POLICY
+    else {
+      const policy: PolicyPack = {
+        id: `${Date.now()}`,
+        name: cleanName,
+        description:
+          description.trim(),
+        rule_ids:
+          [...selectedRules]
+      };
+
+      const next = [
+        ...policies,
+        policy
+      ];
+
+      persist(next);
+
+      setSelectedPolicyId(
+        policy.id
+      );
+    }
+
+    setName('');
+    setDescription('');
+    setSelectedRules([]);
+    setEvaluation(undefined);
+    setErr('');
+  }
+
+  // --------------------------------------------------
+  // EDIT POLICY
+  // --------------------------------------------------
+
+  function editPolicy(
+    policy: PolicyPack
+  ) {
+    setEditingPolicyId(
+      policy.id
+    );
+
+    setSelectedPolicyId(
+      policy.id
+    );
+
+    setName(
+      policy.name
+    );
+
+    setDescription(
+      policy.description
+    );
+
+    setSelectedRules(
+      [...policy.rule_ids]
+    );
+
+    setEvaluation(undefined);
+    setErr('');
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth'
+    });
+  }
+
+  function cancelEdit() {
+    setEditingPolicyId('');
+    setName('');
+    setDescription('');
+    setSelectedRules([]);
+    setErr('');
+  }
+
+  // --------------------------------------------------
+  // DELETE POLICY
+  // --------------------------------------------------
+
+  function deletePolicy(
+    id: string
+  ) {
+    const next =
+      policies.filter(
+        (policy) =>
+          policy.id !== id
+      );
+
+    persist(next);
+
+    if (
+      selectedPolicyId === id
+    ) {
+      setSelectedPolicyId('');
+      setEvaluation(undefined);
+    }
+
+    if (
+      editingPolicyId === id
+    ) {
+      setEditingPolicyId('');
+      setName('');
+      setDescription('');
+      setSelectedRules([]);
+    }
+  }
+
+  const selectedPolicy =
+    policies.find(
+      (policy) =>
+        policy.id ===
+        selectedPolicyId
+    );
+
+  // --------------------------------------------------
+  // EVALUATE POLICY
+  // --------------------------------------------------
+
+  async function evaluate() {
+    if (!selectedPolicy || !selectedScan) {
+      return;
+    }
+
+    setBusy(true);
+    setErr('');
+    setEvaluation(undefined);
+
+    try {
+      const result = await withMinDelay(
+        api.scans.evaluatePolicy(
+          selectedScan,
+          {
+            policy_name: selectedPolicy.name,
+            rule_ids: selectedPolicy.rule_ids
+          }
+        ),
+        700
+      );
+
+      setEvaluation(result);
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <PageTitle
+        eyebrow="POLICY STUDIO"
+        title="Custom compliance policies"
+        body="Define organization-specific policy packs using NetGuard's deterministic security controls, then evaluate real scans against them."
+      />
+
+      {err && (
+        <ErrorBox message={err} />
+      )}
+
+      <div className="sim-layout">
+
+        {/* ==========================================
+            CREATE / EDIT POLICY
+        ========================================== */}
+
+        <section className="panel">
+
+          <div className="section-heading">
+
+            <div>
+              <span className="eyebrow">
+                DEFINE ONCE
+              </span>
+
+              <h2>
+                {editingPolicyId
+                  ? 'Edit policy pack'
+                  : 'Create policy pack'}
+              </h2>
+            </div>
+
+            <Badge
+              tone={
+                editingPolicyId
+                  ? 'green'
+                  : 'neutral'
+              }
+            >
+              {editingPolicyId
+                ? 'Editing policy'
+                : 'Browser-local MVP'}
+            </Badge>
+
+          </div>
+
+          <label>
+            Policy name
+
+            <input
+              value={name}
+              onChange={(e) =>
+                setName(
+                  e.target.value
+                )
+              }
+              placeholder="Organization Security Baseline"
+            />
+          </label>
+
+          <label>
+            Description
+
+            <input
+              value={description}
+              onChange={(e) =>
+                setDescription(
+                  e.target.value
+                )
+              }
+              placeholder="Required controls for managed routers"
+            />
+          </label>
+
+          <div className="section-heading">
+
+            <div>
+              <span className="eyebrow">
+                DETERMINISTIC CONTROLS
+              </span>
+
+              <h3>
+                Select requirements
+              </h3>
+            </div>
+
+            <Badge tone="neutral">
+              {selectedRules.length}
+              {' '}
+              selected
+            </Badge>
+
+          </div>
+
+          <div className="findings">
+
+            {POLICY_CONTROLS.map(
+              ([
+                ruleId,
+                title,
+                category,
+                severity
+              ]) => {
+                const active =
+                  selectedRules.includes(
+                    ruleId
+                  );
+
+                return (
+                  <article
+                    className="finding"
+                    key={ruleId}
+                  >
+
+                    <div className="finding-head">
+
+                      <div className="finding-id">
+
+                        <input
+                          className="policy-checkbox"
+                          type="checkbox"
+                          checked={active}
+                          onChange={() =>
+                            toggleRule(
+                              ruleId
+                            )
+                          }
+                        />
+
+                        <div>
+                          <b>
+                            {title}
+                          </b>
+
+                          <small>
+                            {ruleId}
+                            {' · '}
+                            {category}
+                          </small>
+                        </div>
+
+                      </div>
+
+                      <Badge
+                        tone={severity}
+                      >
+                        {severity}
+                      </Badge>
+
+                    </div>
+
+                  </article>
+                );
+              }
+            )}
+
+          </div>
+
+          <div className="policy-form-actions">
+
+            {editingPolicyId && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={
+                  cancelEdit
+                }
+              >
+                Cancel Edit
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="primary"
+              onClick={
+                savePolicy
+              }
+            >
+              <CheckCircle2
+                size={16}
+              />
+
+              {editingPolicyId
+                ? 'Update Policy Pack'
+                : 'Save Policy Pack'}
+            </button>
+
+          </div>
+
+        </section>
+
+        {/* ==========================================
+            POLICY LIBRARY
+        ========================================== */}
+
+        <section className="panel">
+
+          <div className="section-heading">
+
+            <div>
+              <span className="eyebrow">
+                POLICY LIBRARY
+              </span>
+
+              <h2>
+                Saved policies
+              </h2>
+            </div>
+
+            <Badge tone="neutral">
+              {policies.length}
+            </Badge>
+
+          </div>
+
+          {policies.length === 0 ? (
+            <Empty
+              title="No custom policies yet."
+              body="Create your first organization policy pack."
+            />
+          ) : (
+            <div className="policy-library">
+
+              {policies.map(
+                (policy) => {
+                  const isSelected =
+                    selectedPolicyId ===
+                    policy.id;
+
+                  return (
+                    <article
+                      key={
+                        policy.id
+                      }
+                      className={
+                        `policy-card ${
+                          isSelected
+                            ? 'policy-card-selected'
+                            : ''
+                        }`
+                      }
+                    >
+
+                      <button
+                        type="button"
+                        className="policy-card-main"
+                        onClick={() => {
+                          setSelectedPolicyId(
+                            policy.id
+                          );
+
+                          setEvaluation(
+                            undefined
+                          );
+                        }}
+                      >
+
+                        <div className="policy-card-icon">
+                          <ShieldCheck
+                            size={21}
+                          />
+                        </div>
+
+                        <div className="policy-card-content">
+
+                          <div className="policy-card-title">
+
+                            <div>
+
+                              <b>
+                                {
+                                  policy.name
+                                }
+                              </b>
+
+                              {policy.description && (
+                                <p>
+                                  {
+                                    policy.description
+                                  }
+                                </p>
+                              )}
+
+                            </div>
+
+                            {isSelected && (
+                              <Badge tone="green">
+                                Selected
+                              </Badge>
+                            )}
+
+                          </div>
+
+                          <div className="policy-card-meta">
+
+                            <span>
+                              {
+                                policy
+                                  .rule_ids
+                                  .length
+                              }
+                              {' '}
+                              deterministic
+                              {' '}
+                              control
+                              {policy.rule_ids.length !==
+                              1
+                                ? 's'
+                                : ''}
+                            </span>
+
+                            <span>
+                              Custom policy
+                            </span>
+
+                          </div>
+
+                          <div className="policy-rule-preview">
+
+                            {policy.rule_ids
+                              .slice(
+                                0,
+                                4
+                              )
+                              .map(
+                                (
+                                  ruleId
+                                ) => (
+                                  <span
+                                    key={
+                                      ruleId
+                                    }
+                                  >
+                                    {
+                                      ruleId
+                                    }
+                                  </span>
+                                )
+                              )}
+
+                            {policy.rule_ids.length >
+                              4 && (
+                              <span>
+                                +
+                                {
+                                  policy
+                                    .rule_ids
+                                    .length -
+                                  4
+                                }
+                                {' '}
+                                more
+                              </span>
+                            )}
+
+                          </div>
+
+                        </div>
+
+                      </button>
+
+                      <div className="policy-card-actions">
+
+                        <button
+                          type="button"
+                          className="policy-action-button"
+                          onClick={() =>
+                            editPolicy(
+                              policy
+                            )
+                          }
+                        >
+                          Edit
+                        </button>
+
+                        <button
+                          type="button"
+                          className="policy-delete-button"
+                          onClick={() =>
+                            deletePolicy(
+                              policy.id
+                            )
+                          }
+                        >
+                          Delete
+                        </button>
+
+                      </div>
+
+                    </article>
+                  );
+                }
+              )}
+
+            </div>
+          )}
+
+        </section>
+
+      </div>
+
+      {/* ==========================================
+          POLICY EVALUATION
+      ========================================== */}
+
+      {selectedPolicy && (
+        <section className="panel policy-evaluation-panel">
+
+          <div className="section-heading">
+
+            <div>
+              <span className="eyebrow">
+                ENFORCE
+              </span>
+
+              <h2>
+                Evaluate{' '}
+                {selectedPolicy.name}
+              </h2>
+            </div>
+
+            <Badge tone="green">
+              Backend verified
+            </Badge>
+
+          </div>
+
+          {selectedPolicy.description && (
+            <p className="muted">
+              {
+                selectedPolicy.description
+              }
+            </p>
+          )}
+
+          <div className="toolbar">
+
+            <select
+              value={
+                selectedScan
+              }
+              onChange={(e) => {
+                setSelectedScan(
+                  Number(
+                    e.target.value
+                  )
+                );
+
+                setEvaluation(
+                  undefined
+                );
+              }}
+            >
+
+              <option value={0}>
+                Select scan
+              </option>
+
+              {scans.map(
+                (scan) => (
+                  <option
+                    key={
+                      scan.scan_id
+                    }
+                    value={
+                      scan.scan_id
+                    }
+                  >
+                    Scan #
+                    {
+                      scan.scan_number
+                    }
+                    {' · '}
+                    {
+                      scan
+                        .configuration
+                        ?.vendor ||
+                      'Unknown'
+                    }
+                  </option>
+                )
+              )}
+
+            </select>
+
+            <button
+              className="primary"
+              disabled={
+                !selectedScan ||
+                busy
+              }
+              onClick={
+                evaluate
+              }
+            >
+              {busy
+                ? <><RefreshCw className="spin" size={15}/>Evaluating policy…</>
+                : 'Evaluate Policy'}
+            </button>
+
+          </div>
+
+        </section>
+      )}
+
+      {/* ==========================================
+          EVALUATION RESULT
+      ========================================== */}
+
+      {evaluation && (
+        <>
+
+          <section className="panel">
+
+            <div className="section-heading">
+
+              <div>
+                <span className="eyebrow">
+                  POLICY RESULT
+                </span>
+
+                <h2>
+                  {
+                    evaluation
+                      .policy_name
+                  }
+                  {' · '}
+                  Scan #
+                  {
+                    evaluation
+                      .scan_number
+                  }
+                </h2>
+              </div>
+
+              <Badge tone="green">
+                Deterministic evaluation
+              </Badge>
+
+            </div>
+
+            <div className="metric-grid">
+
+              <div className="metric">
+
+                <small>
+                  POLICY COMPLIANCE
+                </small>
+
+                <strong>
+                  {
+                    evaluation
+                      .compliance_score
+                  }%
+                </strong>
+
+              </div>
+
+              <div className="metric">
+
+                <small>
+                  CONTROLS
+                </small>
+
+                <strong>
+                  {
+                    evaluation
+                      .total_controls
+                  }
+                </strong>
+
+              </div>
+
+              <div className="metric">
+
+                <small>
+                  PASSED
+                </small>
+
+                <strong className="green">
+                  {
+                    evaluation
+                      .passed_controls
+                  }
+                </strong>
+
+              </div>
+
+              <div className="metric">
+
+                <small>
+                  FAILED
+                </small>
+
+                <strong className="red">
+                  {
+                    evaluation
+                      .failed_controls
+                  }
+                </strong>
+
+              </div>
+
+            </div>
+
+          </section>
+
+          <section className="panel table-wrap">
+
+            <table>
+
+              <thead>
+                <tr>
+                  <th>
+                    CONTROL
+                  </th>
+
+                  <th>
+                    RULE
+                  </th>
+
+                  <th>
+                    SEVERITY
+                  </th>
+
+                  <th>
+                    RESULT
+                  </th>
+
+                  <th>
+                    FINDINGS
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody>
+
+                {evaluation.results.map(
+                  (result) => (
+                    <tr
+                      key={
+                        result.rule_id
+                      }
+                    >
+
+                      <td>
+                        <b>
+                          {
+                            result.title
+                          }
+                        </b>
+
+                        <small>
+                          {
+                            result.control
+                          }
+                        </small>
+                      </td>
+
+                      <td>
+                        {
+                          result.rule_id
+                        }
+                      </td>
+
+                      <td>
+                        <Badge
+                          tone={
+                            result.severity
+                          }
+                        >
+                          {
+                            result.severity
+                          }
+                        </Badge>
+                      </td>
+
+                      <td>
+                        <Badge
+                          tone={
+                            result.status ===
+                            'Pass'
+                              ? 'green'
+                              : 'high'
+                          }
+                        >
+                          {
+                            result.status
+                          }
+                        </Badge>
+                      </td>
+
+                      <td>
+                        {
+                          result.occurrences
+                        }
+                      </td>
+
+                    </tr>
+                  )
+                )}
+
+              </tbody>
+
+            </table>
+
+          </section>
+
+        </>
+      )}
+    </>
+  );
+}
+function App(){const [theme,setTheme]=useState<Theme>((localStorage.getItem("netguard_theme") as Theme)||"dark");const [user,setUser]=useState<any>();const [checking,setChecking]=useState(true);const nav=useNavigate();useEffect(()=>{applyTheme(theme);const media=window.matchMedia('(prefers-color-scheme: light)');const listener=()=>{if(theme==='system')applyTheme('system')};media.addEventListener('change',listener);return()=>media.removeEventListener('change',listener)},[theme]);useEffect(()=>{api.auth.me().then(setUser).catch(()=>setUser(null)).finally(()=>setChecking(false))},[]);if(checking)return <div className="loading full-page"><RefreshCw className="spin"/>Checking secure session…</div>;if(!user)return <Routes><Route path="/login" element={<Auth mode="login" onAuthenticated={setUser}/>}/><Route path="/register" element={<Auth mode="register"/>}/><Route path="*" element={<Navigate to="/login"/>}/></Routes>;const logout=async()=>{await api.auth.logout();setUser(null);nav('/login')};return <Routes><Route path="*" element={<Shell user={user} onLogout={logout}><Routes><Route path="/" element={<Navigate to="/dashboard"/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/upload" element={<UploadPage/>}/><Route path="/findings" element={<FindingsPage/>}/><Route path="/reports" element={<ReportsPage/>}/><Route path="/history" element={<HistoryPage/>}/><Route path="/simulator" element={<SimulatorPage/>}/><Route
+  path="/policies"
+  element={<PolicyStudioPage/>}
+/><Route
+  path="/compare"
+  element={<ScanComparisonPage/>}
+/><Route path="/ai" element={<AIPage/>}/><Route path="/scans/:scanId" element={<ScanPage/>}/><Route path="/scans/:scanId/report" element={<ReportPage/>}/><Route path="/scans/:scanId/ai" element={<AIPage/>}/><Route path="/settings" element={<FunctionalSettings user={user} onLogout={logout} theme={theme} setTheme={setTheme}/>}/><Route path="/help" element={<FunctionalHelp/>}/><Route path="/profile" element={<FunctionalProfile user={user} onLogout={logout}/>}/><Route path="*" element={<Navigate to="/dashboard"/>}/></Routes></Shell>}/></Routes>}
 export default function Root(){return <BrowserRouter><App/></BrowserRouter>}

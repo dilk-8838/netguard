@@ -62,6 +62,31 @@ class Finding(Base):
         nullable=True
     )
 
+    ai_analysis_cache: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    ai_cache_mode: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True
+    )
+
+    ai_cache_version: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True
+    )
+
+    ai_cache_fingerprint: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True
+    )
+
+    ai_cached_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True
+    )
+
     status: Mapped[str] = mapped_column(
         String(30),
         default="Open",

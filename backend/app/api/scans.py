@@ -1,6 +1,11 @@
 from datetime import datetime
+import hashlib
+import json
 
+from pydantic import BaseModel
+from app.scanner.rules import RULES
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
@@ -18,12 +23,41 @@ router = APIRouter(
     tags=["Scans"]
 )
 
+class PolicyEvaluationRequest(BaseModel):
+    policy_name: str
+    rule_ids: list[str]
+
 ALLOWED_AI_MODES = {
     "None",
     "Local Llama",
     "NVIDIA NIM"
 }
 
+AI_EXPLANATION_CACHE = {}
+
+AI_CACHE_VERSION = "v1"
+
+
+def build_ai_cache_fingerprint(
+    finding_data: dict,
+    selected_mode: str
+) -> str:
+    payload = {
+        "mode": selected_mode,
+        "version": AI_CACHE_VERSION,
+        "finding": finding_data
+    }
+
+    serialized = json.dumps(
+        payload,
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str
+    )
+
+    return hashlib.sha256(
+        serialized.encode("utf-8")
+    ).hexdigest()
 
 def get_db():
     db = SessionLocal()
@@ -87,6 +121,11 @@ def create_scan(
 
         findings = processing_result["findings"]
         scores = processing_result["scores"]
+        normalized = processing_result["normalized"]
+
+        # Preserve device identity for historical comparisons
+        scan_configuration.device_name = normalized.get("hostname")
+        scan_configuration.vendor = normalized.get("vendor") or configuration.detected_vendor
 
         for finding_data in findings:
             finding = Finding(
@@ -119,6 +158,7 @@ def create_scan(
         return {
             "message": "Scan completed successfully.",
             "scan_id": scan.id,
+            "scan_number": scan.user_scan_number,
             "configuration_id": configuration.id,
             "vendor": configuration.detected_vendor,
             "status": scan.status,
@@ -173,6 +213,7 @@ def get_scans(
     return [
     {
         "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
         "status": scan.status,
         "ai_mode": scan.ai_mode,
         "risk_score": scan.risk_score,
@@ -255,39 +296,40 @@ def get_dashboard_summary(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    scans = (
-        db.query(Scan)
+    summary = (
+        db.query(
+            func.count(Scan.id).label("total_scans"),
+            func.coalesce(
+                func.sum(Scan.total_findings),
+                0
+            ).label("total_findings"),
+            func.coalesce(
+                func.sum(Scan.high_findings),
+                0
+            ).label("high_findings")
+        )
         .filter(Scan.user_id == current_user.id)
+        .one()
+    )
+
+    latest_scan = (
+        db.query(Scan)
+        .filter(
+            Scan.user_id == current_user.id,
+            Scan.status == "Completed"
+        )
         .order_by(Scan.id.desc())
-        .all()
+        .first()
     )
-
-    total_scans = len(scans)
-
-    completed_scans = [
-        scan for scan in scans
-        if scan.status == "Completed"
-    ]
-
-    total_findings = sum(
-        scan.total_findings or 0
-        for scan in scans
-    )
-
-    high_findings = sum(
-        scan.high_findings or 0
-        for scan in scans
-    )
-
-    latest_scan = completed_scans[0] if completed_scans else None
 
     return {
-        "total_scans": total_scans,
-        "total_findings": total_findings,
-        "high_findings": high_findings,
+        "total_scans": summary.total_scans,
+        "total_findings": summary.total_findings,
+        "high_findings": summary.high_findings,
         "latest_scan": (
             {
                 "scan_id": latest_scan.id,
+                "scan_number": latest_scan.user_scan_number,
                 "status": latest_scan.status,
                 "risk_score": latest_scan.risk_score,
                 "compliance_score": latest_scan.compliance_score,
@@ -300,6 +342,120 @@ def get_dashboard_summary(
             if latest_scan
             else None
         )
+    }
+
+@router.post("/{scan_id}/policy-evaluation")
+def evaluate_policy(
+    scan_id: int,
+    request: PolicyEvaluationRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    scan = (
+        db.query(Scan)
+        .filter(
+            Scan.id == scan_id,
+            Scan.user_id == current_user.id
+        )
+        .first()
+    )
+
+    if not scan:
+        raise HTTPException(
+            status_code=404,
+            detail="Scan not found."
+        )
+
+    rule_ids = list(dict.fromkeys(request.rule_ids))
+
+    if not rule_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="Policy must contain at least one control."
+        )
+
+    invalid_rules = [
+        rule_id
+        for rule_id in rule_ids
+        if rule_id not in RULES
+    ]
+
+    if invalid_rules:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Unknown policy controls: "
+                + ", ".join(invalid_rules)
+            )
+        )
+
+    findings = (
+        db.query(Finding)
+        .filter(Finding.scan_id == scan.id)
+        .all()
+    )
+
+    findings_by_rule = {}
+
+    for finding in findings:
+        findings_by_rule.setdefault(
+            finding.rule_id,
+            []
+        ).append(finding)
+
+    results = []
+
+    passed = 0
+    failed = 0
+
+    for rule_id in rule_ids:
+        rule = RULES[rule_id]
+
+        matching_findings = findings_by_rule.get(
+            rule_id,
+            []
+        )
+
+        status = (
+            "Fail"
+            if matching_findings
+            else "Pass"
+        )
+
+        if status == "Pass":
+            passed += 1
+        else:
+            failed += 1
+
+        results.append({
+            "rule_id": rule_id,
+            "title": rule["title"],
+            "severity": rule["severity"],
+            "category": rule["category"],
+            "framework": rule["framework"],
+            "control": rule["control"],
+            "status": status,
+            "occurrences": len(
+                matching_findings
+            )
+        })
+
+    total = len(rule_ids)
+
+    compliance_score = round(
+        (passed / total) * 100,
+        2
+    )
+
+    return {
+        "policy_name": request.policy_name,
+        "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
+        "total_controls": total,
+        "passed_controls": passed,
+        "failed_controls": failed,
+        "compliance_score": compliance_score,
+        "results": results
     }
 
 # GET SINGLE SCAN
@@ -339,6 +495,7 @@ def get_scan(
 
     return {
         "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
         "status": scan.status,
         "ai_mode": scan.ai_mode,
         "risk_score": scan.risk_score,
@@ -441,6 +598,7 @@ def get_scan_report(
     return {
         "report": {
             "scan_id": scan.id,
+            "scan_number": scan.user_scan_number,
             "status": scan.status,
             "ai_mode": scan.ai_mode,
             "generated_at": datetime.utcnow(),
@@ -562,6 +720,167 @@ def update_finding_status(
         "status": finding.status
     }
 
+
+@router.get("/{scan_id}/findings/{finding_id}/ai")
+def get_finding_ai_analysis(
+    scan_id: int,
+    finding_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    scan = (
+        db.query(Scan)
+        .filter(
+            Scan.id == scan_id,
+            Scan.user_id == current_user.id
+        )
+        .first()
+    )
+
+    if not scan:
+        raise HTTPException(
+            status_code=404,
+            detail="Scan not found."
+        )
+
+    finding = (
+        db.query(Finding)
+        .filter(
+            Finding.id == finding_id,
+            Finding.scan_id == scan.id
+        )
+        .first()
+    )
+
+    if not finding:
+        raise HTTPException(
+            status_code=404,
+            detail="Finding not found."
+        )
+
+    selected_mode = scan.ai_mode
+
+    if selected_mode == "None":
+        selected_mode = "Local Llama"
+
+    finding_data = {
+        "rule_id": finding.rule_id,
+        "title": finding.title,
+        "description": finding.description,
+        "severity": finding.severity,
+        "evidence": finding.evidence,
+        "remediation": finding.remediation
+    }
+
+    cache_fingerprint = build_ai_cache_fingerprint(
+        finding_data,
+        selected_mode
+    )
+
+    cache_key = (
+        finding.id,
+        cache_fingerprint
+    )
+
+    # Layer 1: in-memory cache
+    cached_explanation = AI_EXPLANATION_CACHE.get(cache_key)
+
+    if cached_explanation is not None:
+        return {
+            "scan_id": scan.id,
+            "scan_number": scan.user_scan_number,
+            "finding_id": finding.id,
+            "rule_id": finding.rule_id,
+            "ai_mode": selected_mode,
+            "cached": True,
+            "cache_source": "memory",
+            "analysis": cached_explanation
+        }
+
+    # Layer 2: persistent PostgreSQL cache
+    persistent_cache_valid = (
+        finding.ai_analysis_cache is not None
+        and finding.ai_cache_mode == selected_mode
+        and finding.ai_cache_version == AI_CACHE_VERSION
+        and finding.ai_cache_fingerprint == cache_fingerprint
+    )
+
+    if persistent_cache_valid:
+        try:
+            persistent_explanation = json.loads(
+                finding.ai_analysis_cache
+            )
+        except (TypeError, ValueError):
+            persistent_explanation = None
+
+        if isinstance(persistent_explanation, dict):
+            AI_EXPLANATION_CACHE[cache_key] = persistent_explanation
+
+            return {
+                "scan_id": scan.id,
+                "scan_number": scan.user_scan_number,
+                "finding_id": finding.id,
+                "rule_id": finding.rule_id,
+                "ai_mode": selected_mode,
+                "cached": True,
+                "cache_source": "database",
+                "analysis": persistent_explanation
+            }
+
+    # Layer 3: generate with AI provider
+    if selected_mode == "NVIDIA NIM":
+        from app.services.nvidia_ai_service import (
+            generate_nvidia_finding_explanation
+        )
+
+        explanation = generate_nvidia_finding_explanation(
+            finding_data
+        )
+
+    elif selected_mode == "Local Llama":
+        from app.services.local_ai_service import (
+            generate_local_finding_explanation
+        )
+
+        explanation = generate_local_finding_explanation(
+            finding_data
+        )
+
+    else:
+        raise HTTPException(
+            status_code=500,
+            detail="Invalid AI mode stored for this scan."
+        )
+
+    # Save persistently in PostgreSQL
+    finding.ai_analysis_cache = json.dumps(
+        explanation,
+        ensure_ascii=False
+    )
+    finding.ai_cache_mode = selected_mode
+    finding.ai_cache_version = AI_CACHE_VERSION
+    finding.ai_cache_fingerprint = cache_fingerprint
+    finding.ai_cached_at = datetime.utcnow()
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    # Also populate the fast in-memory cache
+    AI_EXPLANATION_CACHE[cache_key] = explanation
+
+    return {
+        "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
+        "finding_id": finding.id,
+        "rule_id": finding.rule_id,
+        "ai_mode": selected_mode,
+        "cached": False,
+        "cache_source": "ai",
+        "analysis": explanation
+    }
+
 # NETGUARD AI - FINDING EXPLANATION
 @router.get("/{scan_id}/ai")
 def get_ai_analysis(
@@ -643,6 +962,7 @@ def get_ai_analysis(
 
     return {
         "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
         "status": scan.status,
         "ai_mode": selected_mode,
         "total_findings": len(findings),
