@@ -1,8 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {BrowserRouter,useNavigate,useLocation,useParams,Routes,Route,NavLink,Navigate} from 'react-router-dom';
-import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff,GitCompareArrows} from 'lucide-react';
-import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,Scan,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
+import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff,GitCompareArrows,SlidersHorizontal,Pencil,
+Trash2} from 'lucide-react';
+import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,PolicyEvaluation,Scan,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
 import './styles.css';
+
 
 const fmt=(v?:string|number)=>v===undefined||v===null?'—':typeof v==='number'?v.toLocaleString():new Date(v).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
  type Theme="dark"|"light"|"system"; function applyTheme(theme:Theme){const resolved=theme==="system"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):theme;document.documentElement.dataset.theme=resolved;document.documentElement.dataset.themePreference=theme}
@@ -10,7 +12,9 @@ function Badge({children,tone='neutral'}:{children:React.ReactNode;tone?:string}
 function Score({label,value,accent}:{label:string;value?:number;accent:string}){return <div className="score"><div className="score-ring" style={{'--score':`${value??0}%`,'--accent':accent} as React.CSSProperties}><strong>{value??'—'}</strong><span>/100</span></div><div><b>{label}</b><small>Backend verified metric</small></div></div>}
 function Empty({title,body='Nothing to show here yet.'}:{title:string;body?:string}){return <div className="empty"><ShieldCheck size={28}/><h3>{title}</h3><p>{body}</p></div>}
 function ErrorBox({message}:{message:string}){return <div className="error"><AlertTriangle size={18}/>{message}</div>}
-function Shell({user,onLogout,children}:{user:User;onLogout:()=>Promise<void>;children:React.ReactNode}){const [open,setOpen]=useState(false);const [accountOpen,setAccountOpen]=useState(false);const [logoutOpen,setLogoutOpen]=useState(false);const [logoutError,setLogoutError]=useState('');const accountRef=useRef<HTMLDivElement>(null);const nav=useNavigate();const location=useLocation();const initials=user.full_name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();useEffect(()=>{const close=(e:MouseEvent)=>{if(accountRef.current&&!accountRef.current.contains(e.target as Node))setAccountOpen(false)};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){setAccountOpen(false);setLogoutOpen(false)}};document.addEventListener('mousedown',close);document.addEventListener('keydown',esc);return()=>{document.removeEventListener('mousedown',close);document.removeEventListener('keydown',esc)}},[]);const navItems=[['MAIN','/dashboard','Dashboard',LayoutDashboard],['','/upload','Upload Configuration',UploadCloud],['','/findings','Findings',Search],['','/reports','Reports',FileText],['','/history','History',History],['SECURITY INTELLIGENCE','/compare','Scan Comparison',GitCompareArrows],
+function Shell({user,onLogout,children}:{user:User;onLogout:()=>Promise<void>;children:React.ReactNode}){const [open,setOpen]=useState(false);const [accountOpen,setAccountOpen]=useState(false);const [logoutOpen,setLogoutOpen]=useState(false);const [logoutError,setLogoutError]=useState('');const accountRef=useRef<HTMLDivElement>(null);const nav=useNavigate();const location=useLocation();const initials=user.full_name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();useEffect(()=>{const close=(e:MouseEvent)=>{if(accountRef.current&&!accountRef.current.contains(e.target as Node))setAccountOpen(false)};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){setAccountOpen(false);setLogoutOpen(false)}};document.addEventListener('mousedown',close);document.addEventListener('keydown',esc);return()=>{document.removeEventListener('mousedown',close);document.removeEventListener('keydown',esc)}},[]);const navItems=[['MAIN','/dashboard','Dashboard',LayoutDashboard],['','/upload','Upload Configuration',UploadCloud],['','/findings','Findings',Search],['','/reports','Reports',FileText],['','/history','History',History],
+['','/policies','Policy Studio',SlidersHorizontal]
+,['SECURITY INTELLIGENCE','/compare','Scan Comparison',GitCompareArrows],
 ['','/simulator','Configuration Simulator',FlaskConical],
 ['','/ai','NetGuard AI',Brain],['ACCOUNT','/settings','Settings',Settings],['','/help','Help & Support',LifeBuoy],['','/profile','Profile',UserCircle]] as const;async function confirmLogout(){try{setLogoutError('');await onLogout();setLogoutOpen(false)}catch(e){setLogoutError(errorMessage(e))}}return <div className="app"><aside className={open?'open':''}><NavLink className="brand" to="/dashboard" aria-label="Go to dashboard"><div className="brand-mark"><ShieldCheck/></div><div><b>NETGUARD</b><small>SECURITY CONSOLE</small></div></NavLink><button className="icon-btn mobile-only" onClick={()=>setOpen(false)} aria-label="Close navigation"><X/></button><nav>{navItems.map(([group,to,label,Icon])=><div key={to}>{group&&<div className="nav-label">{group}</div>}<NavLink onClick={()=>setOpen(false)} className={({isActive})=>isActive?'active':''} to={to}><Icon size={17}/>{label}</NavLink></div>)}</nav><button className="logout" onClick={()=>setLogoutOpen(true)}><LogOut size={17}/>Log out</button></aside><main><header><button className="icon-btn mobile-only" onClick={()=>setOpen(true)} aria-label="Open navigation"><Menu/></button><div><span className="eyebrow">SECURITY OPERATIONS</span><h2>{location.pathname.includes('dashboard')?'Overview':'NetGuard Console'}</h2></div><div className="account-wrap" ref={accountRef}><button className="account-button" aria-expanded={accountOpen} aria-haspopup="menu" onClick={()=>setAccountOpen(x=>!x)}><span className="avatar">{initials}</span><span className="account-name">{user.full_name}</span><ChevronDown size={14} className={accountOpen?'rotate':''}/></button>{accountOpen&&<div className="account-menu" role="menu"><div className="account-menu-head"><b>{user.full_name}</b><small>{user.email}</small></div><NavLink to="/profile" onClick={()=>setAccountOpen(false)} role="menuitem"><UserCircle size={16}/>Profile</NavLink><NavLink to="/settings" onClick={()=>setAccountOpen(false)} role="menuitem"><Settings size={16}/>Settings</NavLink><NavLink to="/help" onClick={()=>setAccountOpen(false)} role="menuitem"><LifeBuoy size={16}/>Help & Support</NavLink><button onClick={()=>{setAccountOpen(false);setLogoutOpen(true)}} role="menuitem"><LogOut size={16}/>Log out</button></div>}</div></header><div className="content">{children}</div></main>{logoutOpen&&<div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setLogoutOpen(false);setLogoutError('')}}}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title"><div className="modal-icon"><LogOut/></div><h2 id="logout-title">Log out of NetGuard?</h2><p>You will need to sign in again to access your account.</p>{logoutError&&<ErrorBox message={logoutError}/>}<div className="modal-actions"><button className="secondary" onClick={()=>setLogoutOpen(false)}>Cancel</button><button className="danger" onClick={confirmLogout}>Log out</button></div></div></div>}</div>}
 function Auth({
@@ -3121,7 +3125,1050 @@ function FunctionalSettings({user,onLogout,theme,setTheme}:{user:User;onLogout:(
 const helpTopics=[['What is NetGuard?','NetGuard is an evidence-led configuration security console. It uses the backend compliance engine as the source of truth for vendor detection, findings, scores, remediation, and reports.'],['How the workflow works','Upload configuration → Vendor detection → Compliance scan → Findings → AI explanation → Report. Each step is backed by the authenticated backend and uses your real configuration data.'],['Severity, risk, and compliance','High, Medium, and Low describe finding severity returned by the compliance engine. Risk score represents exposure according to the engine; compliance score represents the measured compliance posture. Neither is generated in the frontend.'],['Using Findings and status updates','Select a scan in Findings, filter by severity or status, and expand a finding to review what is wrong, evidence, framework, control, and remediation. Change status to Open, In Progress, or Resolved; the update is saved through the backend.'],['Configuration Simulator','Choose an uploaded configuration as the baseline, paste a proposed configuration, and run a what-if analysis. The original stored configuration is never modified.'],['AI providers','None skips explanation generation. Local Llama uses the configured local provider. NVIDIA NIM uses the configured NVIDIA provider. AI explains findings NetGuard has already detected; it does not create or change findings or scores.'],['Common problems','Use a supported file extension, keep files under 5 MB, and ensure the backend is running at the configured API URL. A session-expired message means you should sign in again.'],['Upload limitations and privacy','Only .txt, .cfg, and .conf files up to 5 MB are accepted. Uploaded configurations are processed by the authenticated backend for your account; avoid uploading unrelated secrets or files.']];
 function FunctionalHelp(){const [query,setQuery]=useState('');const [open,setOpen]=useState<number|null>(null);const topics=helpTopics.filter(([title,body])=>(title+' '+body).toLowerCase().includes(query.toLowerCase()));return <><PageTitle eyebrow="SUPPORT CENTRE" title="Help & Support" body="Understand the NetGuard workflow, outputs, and safe review practices."/><div className="help-search"><Search size={17}/><input aria-label="Search help" placeholder="Search the NetGuard help centre…" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="help-grid">{topics.map(([title,body],i)=><article className={`help-card ${open===i?'expanded':''}`} key={title}><button onClick={()=>setOpen(open===i?null:i)} aria-expanded={open===i}><span>{title}</span><ChevronDown size={16}/></button>{open===i&&<p>{body}</p>}</article>)}</div>{!topics.length&&<Empty title="No help topics match your search." body="Try a different term such as upload, score, AI, or simulator."/>}</>}
 function FunctionalProfile({user,onLogout}:{user:User;onLogout:()=>Promise<void>}){const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [passwordOpen,setPasswordOpen]=useState(false);const [passwordBusy,setPasswordBusy]=useState(false);const [passwordSuccess,setPasswordSuccess]=useState('');const [passwordError,setPasswordError]=useState('');const [values,setValues]=useState({current_password:'',new_password:'',confirm_password:''});const [visible,setVisible]=useState({current:false,new:false,confirm:false});async function all(){setBusy(true);setErr('');try{await api.auth.logoutAll();await onLogout()}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}function closePassword(){if(passwordBusy)return;setPasswordOpen(false);setPasswordError('');setPasswordSuccess('');setValues({current_password:'',new_password:'',confirm_password:''})}async function submitPassword(e:React.FormEvent){e.preventDefault();setPasswordError('');setPasswordSuccess('');if(!values.current_password||!values.new_password||!values.confirm_password){setPasswordError('All password fields are required.');return}if(values.new_password.length<8){setPasswordError('New password must be at least 8 characters.');return}if(values.new_password!==values.confirm_password){setPasswordError('New password and confirmation must match.');return}setPasswordBusy(true);try{await api.auth.changePassword({current_password:values.current_password,new_password:values.new_password});setValues({current_password:'',new_password:'',confirm_password:''});setPasswordSuccess('Password changed successfully.');setTimeout(()=>{setPasswordOpen(false);setPasswordSuccess('')},1600)}catch(e){setPasswordError(errorMessage(e))}finally{setPasswordBusy(false)}}const field=(key:'current_password'|'new_password'|'confirm_password',label:string,showKey:'current'|'new'|'confirm')=><label>{label}<span className="password-field"><input type={visible[showKey]?'text':'password'} value={values[key]} onChange={e=>setValues({...values,[key]:e.target.value})} autoComplete={key==='current_password'?'current-password':'new-password'} disabled={passwordBusy}/><button type="button" aria-label={visible[showKey]?`Hide ${label}`:`Show ${label}`} onClick={()=>setVisible({...visible,[showKey]:!visible[showKey]})}>{visible[showKey]?<EyeOff size={16}/>:<Eye size={16}/>}</button></span></label>;return <><PageTitle eyebrow="OPERATOR PROFILE" title="Profile" body="Your authenticated NetGuard account and session controls."/><div className="panel profile-hero"><div className="profile-header"><div className="profile-icon"><UserCircle size={52}/></div><div><span className="eyebrow">NETGUARD OPERATOR</span><h2>{user.full_name}</h2><p>{user.email}</p></div></div><Badge tone="green">Authenticated</Badge></div><div className="panel"><div className="section-heading"><div><span className="eyebrow">ACCOUNT DETAILS</span><h2>Identity and access</h2></div></div><div className="metadata"><span>FULL NAME<strong>{user.full_name}</strong></span><span>EMAIL ADDRESS<strong>{user.email}</strong></span><span>OPERATOR ID<strong>{user.id}</strong></span><span>AUTHENTICATION<strong>Session active</strong></span></div><div className="profile-actions"><NavLink className="secondary" to="/settings"><Settings size={16}/>Open settings</NavLink><button className="secondary" onClick={()=>{setPasswordOpen(true);setPasswordError('');setPasswordSuccess('')}}>Change password</button><button className="secondary" disabled={busy} onClick={all}>{busy?'Signing out…':'Log out all sessions'}</button></div>{passwordOpen&&<div className="password-panel"><div className="section-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div><button className="icon-btn" onClick={closePassword} aria-label="Close password form">×</button></div><form className="password-form" onSubmit={submitPassword}>{field('current_password','Current password','current')}{field('new_password','New password','new')}{field('confirm_password','Confirm new password','confirm')}{passwordError&&<ErrorBox message={passwordError}/>} {passwordSuccess&&<div className="success-line"><CheckCircle2 size={16}/>{passwordSuccess}</div>}<div className="profile-actions"><button type="button" className="secondary" onClick={closePassword} disabled={passwordBusy}>Cancel</button><button type="submit" className="primary" disabled={passwordBusy}>{passwordBusy?'Changing password…':'Change password'}</button></div></form></div>}{err&&<ErrorBox message={err}/>}</div></>}
+type PolicyPack = {
+  id: string;
+  name: string;
+  description: string;
+  rule_ids: string[];
+};
+
+const POLICY_CONTROLS = [
+  ['TELNET-001', 'Telnet prohibited', 'Management Access', 'High'],
+  ['SSH-001', 'SSH management required', 'Management Access', 'Medium'],
+  ['HTTP-001', 'HTTP management prohibited', 'Management Access', 'High'],
+  ['AUTH-001', 'Password encryption required', 'Authentication', 'Medium'],
+  ['AUTH-002', 'VTY authentication required', 'Authentication', 'High'],
+  ['AUTH-003', 'Enable secret required', 'Authentication', 'High'],
+  ['LOG-001', 'System logging required', 'Logging', 'Medium'],
+  ['LOG-002', 'Centralized logging required', 'Logging', 'Medium'],
+  ['CDP-001', 'CDP restricted', 'Network Discovery', 'Medium'],
+  ['INT-001', 'Required interfaces enabled', 'Interfaces', 'Low']
+] as const;
+
+function PolicyStudioPage() {
+  const [policies, setPolicies] =
+    useState<PolicyPack[]>(() => {
+      try {
+        return JSON.parse(
+          localStorage.getItem(
+            'netguard_policy_packs'
+          ) || '[]'
+        );
+      } catch {
+        return [];
+      }
+    });
+
+  const [name, setName] = useState('');
+
+  const [description, setDescription] =
+    useState('');
+
+  const [selectedRules, setSelectedRules] =
+    useState<string[]>([]);
+
+  const [selectedPolicyId, setSelectedPolicyId] =
+    useState('');
+
+  const [editingPolicyId, setEditingPolicyId] =
+    useState('');
+
+  const [scans, setScans] =
+    useState<Scan[]>([]);
+
+  const [selectedScan, setSelectedScan] =
+    useState(0);
+
+  const [evaluation, setEvaluation] =
+    useState<PolicyEvaluation>();
+
+  const [busy, setBusy] =
+    useState(false);
+
+  const [err, setErr] =
+    useState('');
+
+  // --------------------------------------------------
+  // LOAD COMPLETED SCANS
+  // --------------------------------------------------
+
+  useEffect(() => {
+    api.scans
+      .list()
+      .then((result) => {
+        const completed = result.filter(
+          (scan) =>
+            scan.status === 'Completed'
+        );
+
+        setScans(completed);
+
+        if (completed[0]) {
+          setSelectedScan(
+            completed[0].scan_id
+          );
+        }
+      })
+      .catch((e) =>
+        setErr(errorMessage(e))
+      );
+  }, []);
+
+  // --------------------------------------------------
+  // SAVE POLICIES TO LOCAL STORAGE
+  // --------------------------------------------------
+
+  function persist(
+    next: PolicyPack[]
+  ) {
+    setPolicies(next);
+
+    localStorage.setItem(
+      'netguard_policy_packs',
+      JSON.stringify(next)
+    );
+  }
+
+  // --------------------------------------------------
+  // RULE SELECTION
+  // --------------------------------------------------
+
+  function toggleRule(
+    ruleId: string
+  ) {
+    setSelectedRules((current) =>
+      current.includes(ruleId)
+        ? current.filter(
+            (id) => id !== ruleId
+          )
+        : [...current, ruleId]
+    );
+  }
+
+  // --------------------------------------------------
+  // CREATE / UPDATE POLICY
+  // --------------------------------------------------
+
+  function savePolicy() {
+    const cleanName =
+      name.trim();
+
+    if (!cleanName) {
+      setErr(
+        'Give the policy pack a name.'
+      );
+      return;
+    }
+
+    if (
+      selectedRules.length === 0
+    ) {
+      setErr(
+        'Select at least one deterministic control.'
+      );
+      return;
+    }
+
+    // EDIT EXISTING POLICY
+    if (editingPolicyId) {
+      const next =
+        policies.map(
+          (policy) =>
+            policy.id ===
+            editingPolicyId
+              ? {
+                  ...policy,
+                  name:
+                    cleanName,
+                  description:
+                    description.trim(),
+                  rule_ids:
+                    [...selectedRules]
+                }
+              : policy
+        );
+
+      persist(next);
+
+      setSelectedPolicyId(
+        editingPolicyId
+      );
+
+      setEditingPolicyId('');
+    }
+
+    // CREATE NEW POLICY
+    else {
+      const policy: PolicyPack = {
+        id: `${Date.now()}`,
+        name: cleanName,
+        description:
+          description.trim(),
+        rule_ids:
+          [...selectedRules]
+      };
+
+      const next = [
+        ...policies,
+        policy
+      ];
+
+      persist(next);
+
+      setSelectedPolicyId(
+        policy.id
+      );
+    }
+
+    setName('');
+    setDescription('');
+    setSelectedRules([]);
+    setEvaluation(undefined);
+    setErr('');
+  }
+
+  // --------------------------------------------------
+  // EDIT POLICY
+  // --------------------------------------------------
+
+  function editPolicy(
+    policy: PolicyPack
+  ) {
+    setEditingPolicyId(
+      policy.id
+    );
+
+    setSelectedPolicyId(
+      policy.id
+    );
+
+    setName(
+      policy.name
+    );
+
+    setDescription(
+      policy.description
+    );
+
+    setSelectedRules(
+      [...policy.rule_ids]
+    );
+
+    setEvaluation(undefined);
+    setErr('');
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth'
+    });
+  }
+
+  function cancelEdit() {
+    setEditingPolicyId('');
+    setName('');
+    setDescription('');
+    setSelectedRules([]);
+    setErr('');
+  }
+
+  // --------------------------------------------------
+  // DELETE POLICY
+  // --------------------------------------------------
+
+  function deletePolicy(
+    id: string
+  ) {
+    const next =
+      policies.filter(
+        (policy) =>
+          policy.id !== id
+      );
+
+    persist(next);
+
+    if (
+      selectedPolicyId === id
+    ) {
+      setSelectedPolicyId('');
+      setEvaluation(undefined);
+    }
+
+    if (
+      editingPolicyId === id
+    ) {
+      setEditingPolicyId('');
+      setName('');
+      setDescription('');
+      setSelectedRules([]);
+    }
+  }
+
+  const selectedPolicy =
+    policies.find(
+      (policy) =>
+        policy.id ===
+        selectedPolicyId
+    );
+
+  // --------------------------------------------------
+  // EVALUATE POLICY
+  // --------------------------------------------------
+
+  async function evaluate() {
+    if (
+      !selectedPolicy ||
+      !selectedScan
+    ) {
+      return;
+    }
+
+    setBusy(true);
+    setErr('');
+    setEvaluation(undefined);
+
+    try {
+      const result =
+        await api.scans.evaluatePolicy(
+          selectedScan,
+          {
+            policy_name:
+              selectedPolicy.name,
+
+            rule_ids:
+              selectedPolicy.rule_ids
+          }
+        );
+
+      setEvaluation(result);
+    } catch (e) {
+      setErr(
+        errorMessage(e)
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <PageTitle
+        eyebrow="POLICY STUDIO"
+        title="Custom compliance policies"
+        body="Define organization-specific policy packs using NetGuard's deterministic security controls, then evaluate real scans against them."
+      />
+
+      {err && (
+        <ErrorBox message={err} />
+      )}
+
+      <div className="sim-layout">
+
+        {/* ==========================================
+            CREATE / EDIT POLICY
+        ========================================== */}
+
+        <section className="panel">
+
+          <div className="section-heading">
+
+            <div>
+              <span className="eyebrow">
+                DEFINE ONCE
+              </span>
+
+              <h2>
+                {editingPolicyId
+                  ? 'Edit policy pack'
+                  : 'Create policy pack'}
+              </h2>
+            </div>
+
+            <Badge
+              tone={
+                editingPolicyId
+                  ? 'green'
+                  : 'neutral'
+              }
+            >
+              {editingPolicyId
+                ? 'Editing policy'
+                : 'Browser-local MVP'}
+            </Badge>
+
+          </div>
+
+          <label>
+            Policy name
+
+            <input
+              value={name}
+              onChange={(e) =>
+                setName(
+                  e.target.value
+                )
+              }
+              placeholder="Organization Security Baseline"
+            />
+          </label>
+
+          <label>
+            Description
+
+            <input
+              value={description}
+              onChange={(e) =>
+                setDescription(
+                  e.target.value
+                )
+              }
+              placeholder="Required controls for managed routers"
+            />
+          </label>
+
+          <div className="section-heading">
+
+            <div>
+              <span className="eyebrow">
+                DETERMINISTIC CONTROLS
+              </span>
+
+              <h3>
+                Select requirements
+              </h3>
+            </div>
+
+            <Badge tone="neutral">
+              {selectedRules.length}
+              {' '}
+              selected
+            </Badge>
+
+          </div>
+
+          <div className="findings">
+
+            {POLICY_CONTROLS.map(
+              ([
+                ruleId,
+                title,
+                category,
+                severity
+              ]) => {
+                const active =
+                  selectedRules.includes(
+                    ruleId
+                  );
+
+                return (
+                  <article
+                    className="finding"
+                    key={ruleId}
+                  >
+
+                    <div className="finding-head">
+
+                      <div className="finding-id">
+
+                        <input
+                          className="policy-checkbox"
+                          type="checkbox"
+                          checked={active}
+                          onChange={() =>
+                            toggleRule(
+                              ruleId
+                            )
+                          }
+                        />
+
+                        <div>
+                          <b>
+                            {title}
+                          </b>
+
+                          <small>
+                            {ruleId}
+                            {' · '}
+                            {category}
+                          </small>
+                        </div>
+
+                      </div>
+
+                      <Badge
+                        tone={severity}
+                      >
+                        {severity}
+                      </Badge>
+
+                    </div>
+
+                  </article>
+                );
+              }
+            )}
+
+          </div>
+
+          <div className="policy-form-actions">
+
+            {editingPolicyId && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={
+                  cancelEdit
+                }
+              >
+                Cancel Edit
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="primary"
+              onClick={
+                savePolicy
+              }
+            >
+              <CheckCircle2
+                size={16}
+              />
+
+              {editingPolicyId
+                ? 'Update Policy Pack'
+                : 'Save Policy Pack'}
+            </button>
+
+          </div>
+
+        </section>
+
+        {/* ==========================================
+            POLICY LIBRARY
+        ========================================== */}
+
+        <section className="panel">
+
+          <div className="section-heading">
+
+            <div>
+              <span className="eyebrow">
+                POLICY LIBRARY
+              </span>
+
+              <h2>
+                Saved policies
+              </h2>
+            </div>
+
+            <Badge tone="neutral">
+              {policies.length}
+            </Badge>
+
+          </div>
+
+          {policies.length === 0 ? (
+            <Empty
+              title="No custom policies yet."
+              body="Create your first organization policy pack."
+            />
+          ) : (
+            <div className="policy-library">
+
+              {policies.map(
+                (policy) => {
+                  const isSelected =
+                    selectedPolicyId ===
+                    policy.id;
+
+                  return (
+                    <article
+                      key={
+                        policy.id
+                      }
+                      className={
+                        `policy-card ${
+                          isSelected
+                            ? 'policy-card-selected'
+                            : ''
+                        }`
+                      }
+                    >
+
+                      <button
+                        type="button"
+                        className="policy-card-main"
+                        onClick={() => {
+                          setSelectedPolicyId(
+                            policy.id
+                          );
+
+                          setEvaluation(
+                            undefined
+                          );
+                        }}
+                      >
+
+                        <div className="policy-card-icon">
+                          <ShieldCheck
+                            size={21}
+                          />
+                        </div>
+
+                        <div className="policy-card-content">
+
+                          <div className="policy-card-title">
+
+                            <div>
+
+                              <b>
+                                {
+                                  policy.name
+                                }
+                              </b>
+
+                              {policy.description && (
+                                <p>
+                                  {
+                                    policy.description
+                                  }
+                                </p>
+                              )}
+
+                            </div>
+
+                            {isSelected && (
+                              <Badge tone="green">
+                                Selected
+                              </Badge>
+                            )}
+
+                          </div>
+
+                          <div className="policy-card-meta">
+
+                            <span>
+                              {
+                                policy
+                                  .rule_ids
+                                  .length
+                              }
+                              {' '}
+                              deterministic
+                              {' '}
+                              control
+                              {policy.rule_ids.length !==
+                              1
+                                ? 's'
+                                : ''}
+                            </span>
+
+                            <span>
+                              Custom policy
+                            </span>
+
+                          </div>
+
+                          <div className="policy-rule-preview">
+
+                            {policy.rule_ids
+                              .slice(
+                                0,
+                                4
+                              )
+                              .map(
+                                (
+                                  ruleId
+                                ) => (
+                                  <span
+                                    key={
+                                      ruleId
+                                    }
+                                  >
+                                    {
+                                      ruleId
+                                    }
+                                  </span>
+                                )
+                              )}
+
+                            {policy.rule_ids.length >
+                              4 && (
+                              <span>
+                                +
+                                {
+                                  policy
+                                    .rule_ids
+                                    .length -
+                                  4
+                                }
+                                {' '}
+                                more
+                              </span>
+                            )}
+
+                          </div>
+
+                        </div>
+
+                      </button>
+
+                      <div className="policy-card-actions">
+
+                        <button
+                          type="button"
+                          className="policy-action-button"
+                          onClick={() =>
+                            editPolicy(
+                              policy
+                            )
+                          }
+                        >
+                          Edit
+                        </button>
+
+                        <button
+                          type="button"
+                          className="policy-delete-button"
+                          onClick={() =>
+                            deletePolicy(
+                              policy.id
+                            )
+                          }
+                        >
+                          Delete
+                        </button>
+
+                      </div>
+
+                    </article>
+                  );
+                }
+              )}
+
+            </div>
+          )}
+
+        </section>
+
+      </div>
+
+      {/* ==========================================
+          POLICY EVALUATION
+      ========================================== */}
+
+      {selectedPolicy && (
+        <section className="panel policy-evaluation-panel">
+
+          <div className="section-heading">
+
+            <div>
+              <span className="eyebrow">
+                ENFORCE
+              </span>
+
+              <h2>
+                Evaluate{' '}
+                {selectedPolicy.name}
+              </h2>
+            </div>
+
+            <Badge tone="green">
+              Backend verified
+            </Badge>
+
+          </div>
+
+          {selectedPolicy.description && (
+            <p className="muted">
+              {
+                selectedPolicy.description
+              }
+            </p>
+          )}
+
+          <div className="toolbar">
+
+            <select
+              value={
+                selectedScan
+              }
+              onChange={(e) => {
+                setSelectedScan(
+                  Number(
+                    e.target.value
+                  )
+                );
+
+                setEvaluation(
+                  undefined
+                );
+              }}
+            >
+
+              <option value={0}>
+                Select scan
+              </option>
+
+              {scans.map(
+                (scan) => (
+                  <option
+                    key={
+                      scan.scan_id
+                    }
+                    value={
+                      scan.scan_id
+                    }
+                  >
+                    Scan #
+                    {
+                      scan.scan_number
+                    }
+                    {' · '}
+                    {
+                      scan
+                        .configuration
+                        ?.vendor ||
+                      'Unknown'
+                    }
+                  </option>
+                )
+              )}
+
+            </select>
+
+            <button
+              className="primary"
+              disabled={
+                !selectedScan ||
+                busy
+              }
+              onClick={
+                evaluate
+              }
+            >
+              {busy
+                ? 'Evaluating…'
+                : 'Evaluate Policy'}
+            </button>
+
+          </div>
+
+        </section>
+      )}
+
+      {/* ==========================================
+          EVALUATION RESULT
+      ========================================== */}
+
+      {evaluation && (
+        <>
+
+          <section className="panel">
+
+            <div className="section-heading">
+
+              <div>
+                <span className="eyebrow">
+                  POLICY RESULT
+                </span>
+
+                <h2>
+                  {
+                    evaluation
+                      .policy_name
+                  }
+                  {' · '}
+                  Scan #
+                  {
+                    evaluation
+                      .scan_number
+                  }
+                </h2>
+              </div>
+
+              <Badge tone="green">
+                Deterministic evaluation
+              </Badge>
+
+            </div>
+
+            <div className="metric-grid">
+
+              <div className="metric">
+
+                <small>
+                  POLICY COMPLIANCE
+                </small>
+
+                <strong>
+                  {
+                    evaluation
+                      .compliance_score
+                  }%
+                </strong>
+
+              </div>
+
+              <div className="metric">
+
+                <small>
+                  CONTROLS
+                </small>
+
+                <strong>
+                  {
+                    evaluation
+                      .total_controls
+                  }
+                </strong>
+
+              </div>
+
+              <div className="metric">
+
+                <small>
+                  PASSED
+                </small>
+
+                <strong className="green">
+                  {
+                    evaluation
+                      .passed_controls
+                  }
+                </strong>
+
+              </div>
+
+              <div className="metric">
+
+                <small>
+                  FAILED
+                </small>
+
+                <strong className="red">
+                  {
+                    evaluation
+                      .failed_controls
+                  }
+                </strong>
+
+              </div>
+
+            </div>
+
+          </section>
+
+          <section className="panel table-wrap">
+
+            <table>
+
+              <thead>
+                <tr>
+                  <th>
+                    CONTROL
+                  </th>
+
+                  <th>
+                    RULE
+                  </th>
+
+                  <th>
+                    SEVERITY
+                  </th>
+
+                  <th>
+                    RESULT
+                  </th>
+
+                  <th>
+                    FINDINGS
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody>
+
+                {evaluation.results.map(
+                  (result) => (
+                    <tr
+                      key={
+                        result.rule_id
+                      }
+                    >
+
+                      <td>
+                        <b>
+                          {
+                            result.title
+                          }
+                        </b>
+
+                        <small>
+                          {
+                            result.control
+                          }
+                        </small>
+                      </td>
+
+                      <td>
+                        {
+                          result.rule_id
+                        }
+                      </td>
+
+                      <td>
+                        <Badge
+                          tone={
+                            result.severity
+                          }
+                        >
+                          {
+                            result.severity
+                          }
+                        </Badge>
+                      </td>
+
+                      <td>
+                        <Badge
+                          tone={
+                            result.status ===
+                            'Pass'
+                              ? 'green'
+                              : 'high'
+                          }
+                        >
+                          {
+                            result.status
+                          }
+                        </Badge>
+                      </td>
+
+                      <td>
+                        {
+                          result.occurrences
+                        }
+                      </td>
+
+                    </tr>
+                  )
+                )}
+
+              </tbody>
+
+            </table>
+
+          </section>
+
+        </>
+      )}
+    </>
+  );
+}
 function App(){const [theme,setTheme]=useState<Theme>((localStorage.getItem("netguard_theme") as Theme)||"dark");const [user,setUser]=useState<any>();const [checking,setChecking]=useState(true);const nav=useNavigate();useEffect(()=>{applyTheme(theme);const media=window.matchMedia('(prefers-color-scheme: light)');const listener=()=>{if(theme==='system')applyTheme('system')};media.addEventListener('change',listener);return()=>media.removeEventListener('change',listener)},[theme]);useEffect(()=>{api.auth.me().then(setUser).catch(()=>setUser(null)).finally(()=>setChecking(false))},[]);if(checking)return <div className="loading full-page"><RefreshCw className="spin"/>Checking secure session…</div>;if(!user)return <Routes><Route path="/login" element={<Auth mode="login" onAuthenticated={setUser}/>}/><Route path="/register" element={<Auth mode="register"/>}/><Route path="*" element={<Navigate to="/login"/>}/></Routes>;const logout=async()=>{await api.auth.logout();setUser(null);nav('/login')};return <Routes><Route path="*" element={<Shell user={user} onLogout={logout}><Routes><Route path="/" element={<Navigate to="/dashboard"/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/upload" element={<UploadPage/>}/><Route path="/findings" element={<FindingsPage/>}/><Route path="/reports" element={<ReportsPage/>}/><Route path="/history" element={<HistoryPage/>}/><Route path="/simulator" element={<SimulatorPage/>}/><Route
+  path="/policies"
+  element={<PolicyStudioPage/>}
+/><Route
   path="/compare"
   element={<ScanComparisonPage/>}
 /><Route path="/ai" element={<AIPage/>}/><Route path="/scans/:scanId" element={<ScanPage/>}/><Route path="/scans/:scanId/report" element={<ReportPage/>}/><Route path="/scans/:scanId/ai" element={<AIPage/>}/><Route path="/settings" element={<FunctionalSettings user={user} onLogout={logout} theme={theme} setTheme={setTheme}/>}/><Route path="/help" element={<FunctionalHelp/>}/><Route path="/profile" element={<FunctionalProfile user={user} onLogout={logout}/>}/><Route path="*" element={<Navigate to="/dashboard"/>}/></Routes></Shell>}/></Routes>}

@@ -2,6 +2,8 @@ from datetime import datetime
 import hashlib
 import json
 
+from pydantic import BaseModel
+from app.scanner.rules import RULES
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -20,6 +22,10 @@ router = APIRouter(
     prefix="/api/scans",
     tags=["Scans"]
 )
+
+class PolicyEvaluationRequest(BaseModel):
+    policy_name: str
+    rule_ids: list[str]
 
 ALLOWED_AI_MODES = {
     "None",
@@ -337,6 +343,121 @@ def get_dashboard_summary(
             else None
         )
     }
+
+@router.post("/{scan_id}/policy-evaluation")
+def evaluate_policy(
+    scan_id: int,
+    request: PolicyEvaluationRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    scan = (
+        db.query(Scan)
+        .filter(
+            Scan.id == scan_id,
+            Scan.user_id == current_user.id
+        )
+        .first()
+    )
+
+    if not scan:
+        raise HTTPException(
+            status_code=404,
+            detail="Scan not found."
+        )
+
+    rule_ids = list(dict.fromkeys(request.rule_ids))
+
+    if not rule_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="Policy must contain at least one control."
+        )
+
+    invalid_rules = [
+        rule_id
+        for rule_id in rule_ids
+        if rule_id not in RULES
+    ]
+
+    if invalid_rules:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Unknown policy controls: "
+                + ", ".join(invalid_rules)
+            )
+        )
+
+    findings = (
+        db.query(Finding)
+        .filter(Finding.scan_id == scan.id)
+        .all()
+    )
+
+    findings_by_rule = {}
+
+    for finding in findings:
+        findings_by_rule.setdefault(
+            finding.rule_id,
+            []
+        ).append(finding)
+
+    results = []
+
+    passed = 0
+    failed = 0
+
+    for rule_id in rule_ids:
+        rule = RULES[rule_id]
+
+        matching_findings = findings_by_rule.get(
+            rule_id,
+            []
+        )
+
+        status = (
+            "Fail"
+            if matching_findings
+            else "Pass"
+        )
+
+        if status == "Pass":
+            passed += 1
+        else:
+            failed += 1
+
+        results.append({
+            "rule_id": rule_id,
+            "title": rule["title"],
+            "severity": rule["severity"],
+            "category": rule["category"],
+            "framework": rule["framework"],
+            "control": rule["control"],
+            "status": status,
+            "occurrences": len(
+                matching_findings
+            )
+        })
+
+    total = len(rule_ids)
+
+    compliance_score = round(
+        (passed / total) * 100,
+        2
+    )
+
+    return {
+        "policy_name": request.policy_name,
+        "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
+        "total_controls": total,
+        "passed_controls": passed,
+        "failed_controls": failed,
+        "compliance_score": compliance_score,
+        "results": results
+    }
+
 # GET SINGLE SCAN
 @router.get("/{scan_id}")
 def get_scan(

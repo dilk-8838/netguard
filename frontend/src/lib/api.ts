@@ -40,6 +40,25 @@ export interface FindingAIResult {
     remediation?: string;
   };
 }
+export interface PolicyEvaluation {
+  policy_name: string;
+  scan_id: number;
+  scan_number: number;
+  total_controls: number;
+  passed_controls: number;
+  failed_controls: number;
+  compliance_score: number;
+  results: {
+    rule_id: string;
+    title: string;
+    severity: string;
+    category: string;
+    framework: string;
+    control: string;
+    status: 'Pass' | 'Fail';
+    occurrences: number;
+  }[];
+}
 export interface Simulation { configuration_id:number; vendor:string; vendor_confidence:number; baseline:Record<string,number>; simulated:Record<string,number>; score_changes:Record<string,number>; findings:{resolved:MiniFinding[];new:MiniFinding[];unchanged:MiniFinding[]}; configuration_diff:{changed:boolean;added_lines:string[];removed_lines:string[];unified_diff:string[]}; simulated_findings:Finding[] }
 export interface MiniFinding {rule_id:string;title:string;severity:string}
 const BASE=import.meta.env.VITE_API_BASE_URL||'http://127.0.0.1:8000';
@@ -77,7 +96,20 @@ export const api={
     body:JSON.stringify(body)
   }),logout:()=>request('/api/auth/logout',{method:'POST'}),logoutAll:()=>request('/api/auth/logout-all',{method:'POST'})},
  configurations:{list:()=>request<Configuration[]>('/api/configurations'),get:(id:number)=>request<Configuration>(`/api/configurations/${id}`),upload:(file:File)=>{const body=new FormData();body.append('file',file);return request<Configuration & {message:string}>('/api/configurations/upload',{method:'POST',body})},remove:(id:number)=>request(`/api/configurations/${id}`,{method:'DELETE'})},
- scans:{list:()=>request<Scan[]>('/api/scans'),dashboard:()=>request<Dashboard>('/api/scans/dashboard'),create:(configuration_id:number,ai_mode:AIMode)=>request<Scan>(
+ scans:{list:()=>request<Scan[]>('/api/scans'),evaluatePolicy:(
+  scan:number,
+  body:{
+    policy_name:string;
+    rule_ids:string[];
+  }
+)=>
+  request<PolicyEvaluation>(
+    `/api/scans/${scan}/policy-evaluation`,
+    {
+      method:'POST',
+      body:JSON.stringify(body)
+    }
+  ),dashboard:()=>request<Dashboard>('/api/scans/dashboard'),create:(configuration_id:number,ai_mode:AIMode)=>request<Scan>(
   `/api/scans?configuration_id=${configuration_id}&ai_mode=${encodeURIComponent(ai_mode)}`,
   {
     method:'POST'

@@ -24,3 +24,222 @@ html[data-theme="light"]{--brand-text:#20374b;--brand-icon:#087f5b;--brand-bg:tr
 .appearance-select-row select{min-width:150px}.password-panel{border-top:1px solid var(--line);margin-top:24px;padding-top:8px}.password-panel .section-heading{margin-top:14px}.password-form{display:grid;gap:14px;max-width:520px}.password-field{position:relative;display:block}.password-field input{padding-right:42px}.password-field button{position:absolute;right:5px;top:5px;height:35px;width:35px;display:grid;place-items:center;background:transparent;color:var(--muted);border-radius:5px}.password-field button:hover,.password-field button:focus-visible{color:var(--lime);background:var(--panel2)}
 html[data-theme="light"] .appearance-select-row select{background:#fff;color:#172333;border-color:#b8c7d5}html[data-theme="light"] .password-field button:hover,html[data-theme="light"] .password-field button:focus-visible{background:#e9f0f5}
 @media(max-width:520px){.appearance-select-row{align-items:flex-start}.appearance-select-row select{width:100%}.password-panel .section-heading{align-items:center}}
+/* ================================
+   POLICY STUDIO
+================================ */
+
+.policy-checkbox {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  accent-color: var(--lime);
+}
+
+.policy-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 20px;
+}
+
+.policy-library {
+  display: grid;
+  gap: 11px;
+  margin-top: 15px;
+}
+
+.policy-card {
+  display: flex;
+  align-items: stretch;
+  background: #0d1724;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  transition:
+    border-color .2s,
+    background .2s;
+}
+
+.policy-card:hover {
+  border-color: #3a526c;
+}
+
+.policy-card-selected {
+  border-color: #357565;
+  background: #102128;
+}
+
+.policy-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 17px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.policy-card-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: #15283a;
+  border: 1px solid #284159;
+  color: var(--blue);
+}
+
+.policy-card-selected
+.policy-card-icon {
+  background: #15302f;
+  border-color: #28564f;
+  color: var(--lime);
+}
+
+.policy-card-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.policy-card-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.policy-card-title b {
+  display: block;
+  color: #e5edf6;
+  font-size: 13px;
+}
+
+.policy-card-title p {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+  margin: 4px 0 0;
+}
+
+.policy-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--muted);
+  font: 9px 'DM Mono';
+  margin-top: 10px;
+}
+
+.policy-rule-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 12px;
+}
+
+.policy-rule-preview span {
+  background: #121f2e;
+  border: 1px solid #293e53;
+  border-radius: 5px;
+  color: #9fb0c3;
+  padding: 4px 7px;
+  font: 9px 'DM Mono';
+}
+
+.policy-card-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px;
+  border-left: 1px solid var(--line);
+}
+
+.policy-action-button,
+.policy-delete-button {
+  min-width: 72px;
+  padding: 8px 11px;
+  border-radius: 6px;
+  border: 1px solid #2b3d55;
+  background: #172438;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.policy-action-button {
+  color: #d6dfeb;
+}
+
+.policy-action-button:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+
+.policy-delete-button {
+  color: #ee8b81;
+}
+
+.policy-delete-button:hover {
+  color: #ffaaa0;
+  background: #351e25;
+  border-color: #63333a;
+}
+
+.policy-evaluation-panel {
+  margin-top: 20px;
+}
+
+/* LIGHT MODE */
+
+html[data-theme="light"]
+.policy-card {
+  background: #fff;
+  border-color: #cbd5e1;
+}
+
+html[data-theme="light"]
+.policy-card-selected {
+  background: #edf8f4;
+  border-color: #56a78c;
+}
+
+html[data-theme="light"]
+.policy-card-title b {
+  color: #172333;
+}
+
+html[data-theme="light"]
+.policy-card-icon {
+  background: #edf3f7;
+  border-color: #cad6e0;
+}
+
+html[data-theme="light"]
+.policy-rule-preview span {
+  background: #f1f5f8;
+  border-color: #cad6e0;
+  color: #506276;
+}
+
+/* MOBILE */
+
+@media(max-width:700px) {
+  .policy-card {
+    flex-direction: column;
+  }
+
+  .policy-card-actions {
+    flex-direction: row;
+    justify-content: flex-end;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .policy-card-title {
+    flex-direction: column;
+  }
+}
