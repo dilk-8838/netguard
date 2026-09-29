@@ -3,7 +3,7 @@ import { Check, ChevronRight, FileText, LoaderCircle, ShieldCheck, Trash2, Uploa
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { ConfigurationRecord, ScanRecord } from '../../api/types';
-import { displayValue, EmptyState, ErrorState, formatScore, formatTimestamp, LoadingState, PageHeader, Panel, SuccessNotice } from '../../components/ui';
+import { displayValue, EmptyState, ErrorState, formatScore, formatTimestamp, LoadingState, PageHeader, Panel, SuccessNotice, withMinDelay } from '../../components/ui';
 
 const AI_MODES = ['NVIDIA NIM', 'Local Llama', 'None'] as const;
 type AiMode = typeof AI_MODES[number];
@@ -53,7 +53,7 @@ export function ScanPage() {
     setUploading(true);
     setFileLabel(file.name); setFileSize(file.size);
     try {
-      const uploaded = await api.uploadConfiguration(file);
+      const uploaded = await withMinDelay(api.uploadConfiguration(file), 650);
       const id = configId(uploaded);
       if (!id) throw new Error('Upload response did not include the documented configuration_id needed to start a scan.');
       setConfigs((current) => [uploaded, ...current.filter((item) => configId(item) !== id)]);
@@ -81,7 +81,7 @@ export function ScanPage() {
     if (!selectedId) return;
     setScanning(true); setActionError(null); setCompleted(null); setCounts(null);
     try {
-      const result = await api.startScan(selectedId, mode);
+      const result = await withMinDelay(api.startScan(selectedId, mode), 1100);
       setCompleted(result);
       if (result.scan_id) {
         try {
@@ -147,8 +147,13 @@ export function ScanPage() {
       {actionError && <div className="inline-error" role="alert">{actionError}</div>}
       {message && <SuccessNotice>{message}</SuccessNotice>}
       <button type="button" className="button button-primary button-wide start-button" disabled={!selectedId || scanning || uploading} onClick={() => void startScan()}>
-        {scanning ? <><LoaderCircle size={18} className="spin" /> Scanning configuration…</> : <><ShieldCheck size={18} /> Start deterministic scan</>}
+        {scanning ? <><LoaderCircle size={18} className="spin" /> Running deterministic checks…</> : <><ShieldCheck size={18} /> Start deterministic scan</>}
       </button>
+      {scanning && <div className="scan-processing-note" role="status">
+        <div className="processing-track"><span /></div>
+        <strong>Analyzing configuration evidence</strong>
+        <small>Parsing the configuration, evaluating deterministic controls, and preparing verified scores.</small>
+      </div>}
     </Panel>
 
     {completed && <Panel className="scan-complete-panel">
