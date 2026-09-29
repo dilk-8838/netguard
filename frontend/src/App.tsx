@@ -508,6 +508,7 @@ function extractAISection(
 function cleanAI(text:string){return text.replace(/^#{1,6}\s*/gm,'').replace(/\*\*(.*?)\*\*/g,'$1').trim()}
 function AIPage() {
   const { scanId } = useParams();
+  const nav = useNavigate();
 
   const [scans, setScans] = useState<Scan[]>([]);
   const [selected, setSelected] = useState<number>(
@@ -520,9 +521,13 @@ function AIPage() {
   const [data, setData] = useState<FindingAIResult>();
   const [loadingFindings, setLoadingFindings] = useState(false);
   const [loadingAI, setLoadingAI] = useState(false);
-  const [err, setErr] = useState('');
-  const [guideOpen, setGuideOpen] = useState(false);
 
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideStep, setGuideStep] = useState(1);
+
+  const [err, setErr] = useState('');
+
+  // Load scans
   useEffect(() => {
     api.scans
       .list()
@@ -536,17 +541,21 @@ function AIPage() {
       .catch((e) => setErr(errorMessage(e)));
   }, []);
 
+  // Load findings for selected scan
   useEffect(() => {
     if (!selected) {
       setFindings([]);
       setSelectedFinding(0);
       setData(undefined);
+      setGuideOpen(false);
       return;
     }
 
     setErr('');
     setData(undefined);
     setSelectedFinding(0);
+    setGuideOpen(false);
+    setGuideStep(1);
     setLoadingFindings(true);
 
     api.scans
@@ -555,16 +564,21 @@ function AIPage() {
         setFindings(result.findings);
 
         if (result.findings[0]) {
-          setSelectedFinding(result.findings[0].finding_id);
+          setSelectedFinding(
+            result.findings[0].finding_id
+          );
         }
       })
       .catch((e) => {
         setFindings([]);
         setErr(errorMessage(e));
       })
-      .finally(() => setLoadingFindings(false));
+      .finally(() =>
+        setLoadingFindings(false)
+      );
   }, [selected]);
 
+  // Load AI explanation only for selected finding
   useEffect(() => {
     if (!selected || !selectedFinding) {
       setData(undefined);
@@ -573,21 +587,78 @@ function AIPage() {
 
     setErr('');
     setData(undefined);
+    setGuideOpen(false);
+    setGuideStep(1);
     setLoadingAI(true);
 
     api.scans
-      .findingAI(selected, selectedFinding)
+      .findingAI(
+        selected,
+        selectedFinding
+      )
       .then(setData)
       .catch((e) => {
         setData(undefined);
         setErr(errorMessage(e));
       })
-      .finally(() => setLoadingAI(false));
+      .finally(() =>
+        setLoadingAI(false)
+      );
   }, [selected, selectedFinding]);
 
   const selectedScan = scans.find(
-    (scan) => scan.scan_id === selected
+    (scan) =>
+      scan.scan_id === selected
   );
+
+  const selectedFindingData = findings.find(
+    (finding) =>
+      finding.finding_id === selectedFinding
+  );
+
+  const recommendedFix = data
+    ? cleanAI(
+        extractAISection(
+          data.analysis.ai_explanation,
+          'HOW TO FIX'
+        )
+      )
+    : '';
+
+  const verification = data
+    ? cleanAI(
+        extractAISection(
+          data.analysis.ai_explanation,
+          'VERIFICATION'
+        )
+      )
+    : '';
+
+  const whyItMatters = data
+    ? cleanAI(
+        extractAISection(
+          data.analysis.ai_explanation,
+          'WHY IT MATTERS'
+        )
+      )
+    : '';
+
+  function openGuide() {
+    setGuideStep(1);
+    setGuideOpen(true);
+  }
+
+  function nextGuideStep() {
+    setGuideStep((step) =>
+      Math.min(step + 1, 4)
+    );
+  }
+
+  function previousGuideStep() {
+    setGuideStep((step) =>
+      Math.max(step - 1, 1)
+    );
+  }
 
   return (
     <>
@@ -600,26 +671,43 @@ function AIPage() {
       <div className="toolbar">
         <select
           value={selected}
-          onChange={(e) => setSelected(Number(e.target.value))}
+          onChange={(e) => {
+            setSelected(
+              Number(e.target.value)
+            );
+            setGuideOpen(false);
+            setGuideStep(1);
+          }}
         >
-          <option value={0}>Select a scan</option>
+          <option value={0}>
+            Select a scan
+          </option>
 
           {scans.map((scan) => (
             <option
               key={scan.scan_id}
               value={scan.scan_id}
             >
-              Scan #{scan.scan_number} · {scan.ai_mode}
+              Scan #{scan.scan_number} ·{' '}
+              {scan.ai_mode}
             </option>
           ))}
         </select>
 
         <select
           value={selectedFinding}
-          disabled={!selected || loadingFindings || findings.length === 0}
-          onChange={(e) =>
-            setSelectedFinding(Number(e.target.value))
+          disabled={
+            !selected ||
+            loadingFindings ||
+            findings.length === 0
           }
+          onChange={(e) => {
+            setSelectedFinding(
+              Number(e.target.value)
+            );
+            setGuideOpen(false);
+            setGuideStep(1);
+          }}
         >
           <option value={0}>
             {loadingFindings
@@ -632,7 +720,8 @@ function AIPage() {
               key={finding.finding_id}
               value={finding.finding_id}
             >
-              {finding.rule_id} · {finding.title}
+              {finding.rule_id} ·{' '}
+              {finding.title}
             </option>
           ))}
         </select>
@@ -644,27 +733,38 @@ function AIPage() {
         )}
       </div>
 
-      {err && <ErrorBox message={err} />}
+      {err && (
+        <ErrorBox message={err} />
+      )}
 
       {!selected ? (
-        <Empty title="Select a scan to view explanations." />
+        <Empty
+          title="Select a scan to view explanations."
+        />
       ) : loadingFindings ? (
         <div className="loading">
           <RefreshCw className="spin" />
           Loading findings…
         </div>
       ) : findings.length === 0 ? (
-        <Empty title="No findings are available for this scan." />
+        <Empty
+          title="No findings are available for this scan."
+        />
       ) : loadingAI ? (
         <div className="loading">
           <RefreshCw className="spin" />
           Generating explanation…
         </div>
       ) : !data ? (
-        <Empty title="Select a finding to generate an explanation." />
+        <Empty
+          title="Select a finding to generate an explanation."
+        />
       ) : (
         <div className="ai-list">
+
+          {/* AI EXPLANATION */}
           <article className="panel ai-card">
+
             <div>
               <Badge tone="neutral">
                 {data.rule_id}
@@ -675,7 +775,9 @@ function AIPage() {
               </span>
             </div>
 
-            <h2>{data.analysis.title}</h2>
+            <h2>
+              {data.analysis.title}
+            </h2>
 
             <Badge tone="neutral">
               {data.analysis.severity}
@@ -697,12 +799,7 @@ function AIPage() {
               </span>
 
               <p>
-                {cleanAI(
-                  extractAISection(
-                    data.analysis.ai_explanation,
-                    'WHY IT MATTERS'
-                  )
-                )}
+                {whyItMatters}
               </p>
             </div>
 
@@ -712,12 +809,7 @@ function AIPage() {
               </span>
 
               <p>
-                {cleanAI(
-                  extractAISection(
-                    data.analysis.ai_explanation,
-                    'HOW TO FIX'
-                  )
-                )}
+                {recommendedFix}
               </p>
             </div>
 
@@ -727,12 +819,7 @@ function AIPage() {
               </span>
 
               <p>
-                {cleanAI(
-                  extractAISection(
-                    data.analysis.ai_explanation,
-                    'VERIFICATION'
-                  )
-                )}
+                {verification}
               </p>
             </div>
 
@@ -743,11 +830,195 @@ function AIPage() {
                 </span>
 
                 <p>
-                  {cleanAI(data.analysis.evidence)}
+                  {cleanAI(
+                    data.analysis.evidence
+                  )}
                 </p>
               </div>
             )}
+
+            <button
+              className="primary"
+              onClick={openGuide}
+            >
+              Guide Me Through the Fix
+              <ArrowUpRight size={17} />
+            </button>
           </article>
+
+          {/* GUIDED REMEDIATION */}
+          {guideOpen && (
+            <article className="panel ai-card">
+
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow">
+                    GUIDED REMEDIATION
+                  </span>
+
+                  <h2>
+                    Step {guideStep} of 4
+                  </h2>
+                </div>
+
+                <Badge tone="neutral">
+                  {data.rule_id}
+                </Badge>
+              </div>
+
+              {guideStep === 1 && (
+                <>
+                  <div className="ai-section">
+                    <span className="eyebrow">
+                      STEP 1 · REVIEW THE ISSUE
+                    </span>
+
+                    <h3>
+                      Understand what NetGuard detected
+                    </h3>
+
+                    <p>
+                      {data.analysis.what_is_wrong}
+                    </p>
+                  </div>
+
+                  {data.analysis.evidence && (
+                    <div className="ai-section">
+                      <span className="eyebrow">
+                        EVIDENCE
+                      </span>
+
+                      <pre>
+                        {cleanAI(
+                          data.analysis.evidence
+                        )}
+                      </pre>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {guideStep === 2 && (
+                <>
+                  <div className="ai-section">
+                    <span className="eyebrow">
+                      STEP 2 · APPLY THE FIX
+                    </span>
+
+                    <h3>
+                      Recommended remediation
+                    </h3>
+
+                    <p>
+                      {recommendedFix}
+                    </p>
+                  </div>
+
+                  {selectedFindingData?.remediation && (
+                    <div className="ai-section">
+                      <span className="eyebrow">
+                        DETERMINISTIC GUIDANCE
+                      </span>
+
+                      <p>
+                        {selectedFindingData.remediation}
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {guideStep === 3 && (
+                <div className="ai-section">
+                  <span className="eyebrow">
+                    STEP 3 · VERIFY
+                  </span>
+
+                  <h3>
+                    Confirm the issue is resolved
+                  </h3>
+
+                  <p>
+                    {verification}
+                  </p>
+
+                  <p className="muted">
+                    NetGuard does not assume that a
+                    remediation has succeeded. The
+                    configuration should be checked
+                    again after the proposed change.
+                  </p>
+                </div>
+              )}
+
+              {guideStep === 4 && (
+                <>
+                  <div className="ai-section">
+                    <span className="eyebrow">
+                      STEP 4 · TEST SAFELY
+                    </span>
+
+                    <h3>
+                      Validate before deployment
+                    </h3>
+
+                    <p>
+                      Test the proposed configuration
+                      in NetGuard's Configuration
+                      Simulator before applying it to
+                      the real device.
+                    </p>
+                  </div>
+
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      nav('/simulator')
+                    }
+                  >
+                    Open Configuration Simulator
+                    <FlaskConical size={17} />
+                  </button>
+                </>
+              )}
+
+              <div className="modal-actions">
+
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setGuideOpen(false);
+                    setGuideStep(1);
+                  }}
+                >
+                  Close
+                </button>
+
+                {guideStep > 1 && (
+                  <button
+                    className="secondary"
+                    onClick={
+                      previousGuideStep
+                    }
+                  >
+                    Back
+                  </button>
+                )}
+
+                {guideStep < 4 && (
+                  <button
+                    className="primary"
+                    onClick={nextGuideStep}
+                  >
+                    Mark Complete & Next
+                    <ArrowUpRight size={16} />
+                  </button>
+                )}
+              </div>
+
+            </article>
+          )}
+
         </div>
       )}
     </>
