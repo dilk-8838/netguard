@@ -172,6 +172,8 @@ export interface BackendFindingAiResponse {
   finding_id: BackendNumericId;
   rule_id: string;
   ai_mode: string;
+  cached?: boolean;
+  cache_source?: string;
   analysis: FindingAiAnalysis;
 }
 
@@ -181,6 +183,8 @@ export interface FindingAiResponse {
   finding_id: string;
   rule_id: string;
   ai_mode: string;
+  cached?: boolean;
+  cache_source?: string;
   analysis: FindingAiAnalysis;
 }
 
