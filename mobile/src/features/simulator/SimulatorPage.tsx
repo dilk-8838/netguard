@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import { ArrowRight, FileCode2, Play, UploadCloud } from 'lucide-react';
 import { api } from '../../api/client';
 import type { ConfigurationRecord, FindingRecord, SimulatorResult } from '../../api/types';
-import { displayValue, EmptyState, ErrorState, Field, LoadingState, PageHeader, Panel, SeverityBadge } from '../../components/ui';
+import { displayValue, EmptyState, ErrorState, Field, LoadingState, PageHeader, Panel, SeverityBadge, withMinDelay } from '../../components/ui';
 
 function scoreAt(value: unknown, key: 'risk_score' | 'compliance_score'): unknown {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>)[key] : undefined;
@@ -55,7 +55,7 @@ export function SimulatorPage() {
   async function runSimulation() {
     if (!configurationId || !simulatedConfig.trim()) return;
     setRunning(true); setError(null); setResult(null);
-    try { setResult(await api.simulate(configurationId, simulatedConfig)); }
+    try { setResult(await withMinDelay(api.simulate(configurationId, simulatedConfig), 850)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'The simulator request failed.'); }
     finally { setRunning(false); }
   }
