@@ -605,3 +605,82 @@ select { cursor: pointer; }
   .evidence-box, .command-box, .diff-block { color: #172a35 !important; background: #f4f7f8 !important; border-color: #ccd6db !important; white-space: pre-wrap; overflow: visible; }
   .report-finding { break-inside: avoid; }
 }
+
+
+/* FINAL MOBILE UX + MOTION POLISH */
+html{scroll-behavior:smooth}
+body{-webkit-tap-highlight-color:transparent}
+@keyframes ng-page-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes ng-card-in{from{opacity:0;transform:translateY(9px) scale(.994)}to{opacity:1;transform:none}}
+@keyframes ng-progress{0%{transform:translateX(-120%)}55%{transform:translateX(90%)}100%{transform:translateX(250%)}}
+@keyframes ng-orbit{to{transform:rotate(360deg)}}
+@keyframes ng-orbit-reverse{to{transform:rotate(-360deg)}}
+@keyframes ng-pulse{0%,100%{opacity:.6}50%{opacity:1}}
+
+.app-content>.page-stack{animation:ng-page-in .28s cubic-bezier(.2,.75,.3,1) both}
+.panel,.metric-card,.small-metric,.change-card,.finding-card,.comparison-finding,.policy-pack-card{transition:transform .17s ease,border-color .17s ease,background .17s ease,box-shadow .17s ease}
+.panel:active,.finding-card:active,.comparison-finding:active,.policy-pack-card:active{transform:scale(.995)}
+.button:active:not(:disabled){transform:scale(.985)}
+.button-primary{box-shadow:0 8px 20px rgba(54,180,155,.1)}
+
+.bottom-nav{box-shadow:0 -10px 30px rgba(0,0,0,.16)}
+.bottom-nav-item{position:relative;transition:color .16s ease,background .16s ease,transform .16s ease}
+.bottom-nav-item:active{transform:scale(.94)}
+.bottom-nav-item.active::after{position:absolute;right:26%;bottom:2px;left:26%;height:2px;content:"";background:var(--teal-strong);border-radius:999px;animation:ng-card-in .18s ease both}
+
+.state-loading{position:relative;min-height:58px;overflow:hidden;animation:ng-card-in .2s ease both}
+.state-loading::after{position:absolute;right:0;bottom:0;left:0;height:2px;content:"";background:linear-gradient(90deg,transparent,var(--teal-strong),transparent);animation:ng-progress 1.15s ease-in-out infinite}
+
+.scan-step-panel{animation:ng-card-in .28s ease both}
+.scan-step-panel:nth-of-type(2){animation-delay:.04s}
+.scan-step-panel:nth-of-type(3){animation-delay:.08s}
+.upload-dropzone,.ai-mode-card,.config-option{transition:border-color .16s ease,background .16s ease,transform .16s ease}
+.upload-dropzone:active,.ai-mode-card:active,.config-option:active{transform:scale(.992)}
+.start-button{min-height:50px}
+.scan-processing-note{display:flex;flex-direction:column;gap:5px;margin-top:12px;padding:12px;color:var(--muted);background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;animation:ng-card-in .2s ease both}
+.scan-processing-note strong{color:var(--text-soft);font-size:11px}
+.scan-processing-note small{font-size:9px;line-height:1.5}
+.processing-track{height:3px;margin-bottom:4px;overflow:hidden;background:var(--surface-3);border-radius:999px}
+.processing-track span{display:block;width:42%;height:100%;background:linear-gradient(90deg,transparent,var(--teal-strong),transparent);animation:ng-progress 1.15s ease-in-out infinite}
+.scan-complete-panel{animation:ng-card-in .32s cubic-bezier(.2,.75,.3,1) both}
+.complete-badge{animation:ng-pulse 1.6s ease-in-out 2}
+
+.finding-card{animation:ng-card-in .24s ease both}
+.finding-card:nth-child(2){animation-delay:.03s}.finding-card:nth-child(3){animation-delay:.06s}.finding-card:nth-child(4){animation-delay:.09s}
+.finding-summary{transition:background .15s ease}
+.finding-summary:active{background:var(--surface-2)}
+.finding-details{animation:ng-card-in .18s ease both}
+
+.ai-processing-state{position:relative;display:flex;min-height:92px;align-items:center;gap:16px;padding:16px;overflow:hidden;background:var(--surface);border:1px solid var(--border-subtle);border-radius:14px;box-shadow:var(--shadow);animation:ng-card-in .22s ease both}
+.ai-processing-state::after{position:absolute;right:0;bottom:0;left:0;height:2px;content:"";background:linear-gradient(90deg,transparent,var(--teal-strong),transparent);animation:ng-progress 1.2s ease-in-out infinite}
+.ai-processing-orbit{position:relative;display:grid;width:50px;height:50px;flex:0 0 50px;place-items:center;color:var(--teal-strong);background:var(--teal-soft);border:1px solid color-mix(in srgb,var(--teal) 28%,transparent);border-radius:50%}
+.ai-processing-orbit span{position:absolute;inset:-5px;border:1px solid transparent;border-top-color:var(--teal-strong);border-radius:50%;animation:ng-orbit 1.2s linear infinite}
+.ai-processing-orbit span+span{inset:-10px;border-top-color:transparent;border-right-color:var(--blue);animation:ng-orbit-reverse 1.75s linear infinite}
+.ai-processing-state strong,.ai-processing-state small{display:block}
+.ai-processing-state strong{color:var(--text);font-size:12px}
+.ai-processing-state small{margin-top:4px;color:var(--muted);font-size:9px;line-height:1.5}
+.analysis-origin{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 11px;color:var(--muted);background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:8px;letter-spacing:.05em;animation:ng-card-in .18s ease both}
+.analysis-origin strong{color:var(--teal-strong);font-size:8px;text-transform:uppercase}
+.explanation-card{animation:ng-card-in .26s ease both}
+.explanation-card:nth-of-type(2){animation-delay:.03s}.explanation-card:nth-of-type(3){animation-delay:.06s}.explanation-card:nth-of-type(4){animation-delay:.09s}.explanation-card:nth-of-type(5){animation-delay:.12s}
+
+.runbook-step-card{animation:ng-card-in .23s ease both}
+.runbook-progress i{transition:background .24s ease,transform .24s ease}
+.runbook-progress i.done{transform:scaleY(1.4)}
+.sticky-workflow-actions{box-shadow:0 -12px 30px rgba(0,0,0,.12)}
+
+.comparison-metrics>.change-card,.comparison-finding,.policy-result-card,.score-transition-card,.diff-panel{animation:ng-card-in .25s ease both}
+.comparison-metrics>.change-card:nth-child(2){animation-delay:.04s}.comparison-metrics>.change-card:nth-child(3){animation-delay:.08s}.comparison-metrics>.change-card:nth-child(4){animation-delay:.12s}
+.control-card{transition:border-color .15s ease,background .15s ease,transform .15s ease}
+.control-card:active{transform:scale(.992)}
+.control-card.selected .checkbox-mark{animation:ng-card-in .16s ease both}
+.config-editor:focus{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
+
+@media(min-width:700px){
+  .bottom-nav{right:50%;left:auto;width:min(620px,calc(100% - 32px));transform:translateX(50%);bottom:12px;border:1px solid var(--border);border-radius:18px}
+  .app-content{padding-bottom:115px}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-content>.page-stack,.panel,.metric-card,.finding-card,.comparison-finding,.policy-pack-card,.scan-step-panel,.scan-complete-panel,.ai-processing-state,.analysis-origin,.explanation-card,.runbook-step-card,.change-card,.policy-result-card,.score-transition-card,.diff-panel{animation:none!important;transition:none!important}
+  .state-loading::after,.processing-track span,.ai-processing-state::after,.ai-processing-orbit span{animation:none!important}
+}
