@@ -1,0 +1,22 @@
+import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: 'com.sentinels.netguard',
+  appName: 'NetGuard',
+  webDir: 'dist',
+  server: {
+    hostname: 'localhost',
+    androidScheme: 'https',
+    iosScheme: 'capacitor',
+  },
+  plugins: {
+    CapacitorHttp: {
+      enabled: true,
+    },
+    CapacitorCookies: {
+      enabled: true,
+    },
+  },
+};
+
+export default config;
