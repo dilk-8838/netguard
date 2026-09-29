@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from app.core.rate_limit import is_rate_limited
 from app.core.database import Base, engine
@@ -19,6 +19,18 @@ from app.models.finding import Finding
 
 
 Base.metadata.create_all(bind=engine)
+
+# Lightweight compatibility migration for existing NetGuard databases.
+# SQLAlchemy create_all does not add columns to tables that already exist.
+configuration_columns = {
+    column["name"]
+    for column in inspect(engine).get_columns("configurations")
+}
+if "config_text" not in configuration_columns:
+    with engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE configurations ADD COLUMN config_text TEXT")
+        )
 
 
 app = FastAPI(
