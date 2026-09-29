@@ -1,5 +1,5 @@
 {
-  "name": "netguard-mobile-pwa",
+  "name": "netguard-mobile",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,22 +7,35 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000 --strictPort",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "native:sync": "npm run build && cap sync",
+    "native:doctor": "cap doctor",
+    "android:add": "cap add android",
+    "android:open": "npm run native:sync && cap open android",
+    "ios:add": "cap add ios",
+    "ios:open": "npm run native:sync && cap open ios"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.3.4",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.1"
+    "react-router-dom": "^6.28.1",
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/ios": "^8.0.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5"
+    "vite": "^6.0.5",
+    "@capacitor/cli": "^8.0.0"
   },
   "allowScripts": {
     "esbuild@0.25.12": true
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
