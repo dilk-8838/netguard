@@ -115,6 +115,11 @@ def create_scan(
 
         findings = processing_result["findings"]
         scores = processing_result["scores"]
+        normalized = processing_result["normalized"]
+
+        # Preserve device identity for historical comparisons
+        scan_configuration.device_name = normalized.get("hostname")
+        scan_configuration.vendor = normalized.get("vendor") or configuration.detected_vendor
 
         for finding_data in findings:
             finding = Finding(

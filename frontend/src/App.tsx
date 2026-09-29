@@ -1527,6 +1527,21 @@ const REMEDIATION_GUIDES: Record<string, RemediationGuide> = {
     ]
   }
 };
+
+type FindingHistory = {
+  scope: string;
+  previousScansChecked: number;
+  previousAppearances: number;
+  firstDetectedScan: number;
+  consecutiveScans: number;
+  reappeared: boolean;
+  absentBeforeReappearing: number;
+  timeline: {
+    scan_number: number;
+    present: boolean;
+  }[];
+};
+
 function AIPage() {
   const { scanId } = useParams();
   const nav = useNavigate();
@@ -1549,6 +1564,16 @@ function AIPage() {
   const [copiedCommand, setCopiedCommand] = useState('');
   const [err, setErr] = useState('');
 
+  const [history, setHistory] = useState<FindingHistory>();
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const historyFindingsCache =
+    useRef<Map<number, Finding[]>>(new Map());
+
+  // --------------------------------------------------
+  // LOAD SCANS
+  // --------------------------------------------------
+
   useEffect(() => {
     api.scans
       .list()
@@ -1562,17 +1587,23 @@ function AIPage() {
       .catch((e) => setErr(errorMessage(e)));
   }, []);
 
+  // --------------------------------------------------
+  // LOAD FINDINGS FOR SELECTED SCAN
+  // --------------------------------------------------
+
   useEffect(() => {
     if (!selected) {
       setFindings([]);
       setSelectedFinding(0);
       setData(undefined);
+      setHistory(undefined);
       setGuideOpen(false);
       return;
     }
 
     setErr('');
     setData(undefined);
+    setHistory(undefined);
     setSelectedFinding(0);
     setGuideOpen(false);
     setGuideStep(0);
@@ -1593,10 +1624,14 @@ function AIPage() {
         setFindings([]);
         setErr(errorMessage(e));
       })
-      .finally(() =>
-        setLoadingFindings(false)
-      );
+      .finally(() => {
+        setLoadingFindings(false);
+      });
   }, [selected]);
+
+  // --------------------------------------------------
+  // LOAD AI EXPLANATION FOR ONE FINDING
+  // --------------------------------------------------
 
   useEffect(() => {
     if (!selected || !selectedFinding) {
@@ -1606,6 +1641,7 @@ function AIPage() {
 
     setErr('');
     setData(undefined);
+    setHistory(undefined);
     setGuideOpen(false);
     setGuideStep(0);
     setLoadingAI(true);
@@ -1620,10 +1656,14 @@ function AIPage() {
         setData(undefined);
         setErr(errorMessage(e));
       })
-      .finally(() =>
-        setLoadingAI(false)
-      );
+      .finally(() => {
+        setLoadingAI(false);
+      });
   }, [selected, selectedFinding]);
+
+  // --------------------------------------------------
+  // CURRENT SCAN / FINDING
+  // --------------------------------------------------
 
   const selectedScan = scans.find(
     (scan) =>
@@ -1634,6 +1674,230 @@ function AIPage() {
     (finding) =>
       finding.finding_id === selectedFinding
   );
+
+  // --------------------------------------------------
+  // HISTORICAL CONTEXT
+  // --------------------------------------------------
+
+  useEffect(() => {
+    if (
+      !selected ||
+      !selectedFinding ||
+      !selectedScan ||
+      !data
+    ) {
+      setHistory(undefined);
+      setHistoryLoading(false);
+      return;
+    }
+
+    const activeRuleId = data.rule_id;
+    const activeScanNumber = selectedScan.scan_number;
+
+    const currentDevice =
+      selectedScan.configuration?.device_name
+        ?.trim()
+        .toLowerCase();
+
+    const currentConfigurationId =
+      selectedScan.configuration?.configuration_id;
+
+    const previousScans = scans
+      .filter((scan) => {
+        if (
+          scan.status !== 'Completed' ||
+          scan.scan_id === selectedScan.scan_id ||
+          scan.scan_number >= selectedScan.scan_number
+        ) {
+          return false;
+        }
+
+        const scanDevice =
+          scan.configuration?.device_name
+            ?.trim()
+            .toLowerCase();
+
+        // Prefer device identity when hostname is available.
+        if (currentDevice) {
+          return scanDevice === currentDevice;
+        }
+
+        // Conservative fallback:
+        // compare only scans tied to the same configuration.
+        return (
+          currentConfigurationId !== undefined &&
+          scan.configuration?.configuration_id ===
+            currentConfigurationId
+        );
+      })
+      .sort(
+        (a, b) =>
+          a.scan_number - b.scan_number
+      );
+
+    const scope = currentDevice
+      ? `Device: ${
+          selectedScan.configuration?.device_name
+        }`
+      : `Configuration #${
+          currentConfigurationId ?? 'Unknown'
+        }`;
+
+    if (previousScans.length === 0) {
+      setHistoryLoading(false);
+
+      setHistory({
+        scope,
+        previousScansChecked: 0,
+        previousAppearances: 0,
+        firstDetectedScan:
+          selectedScan.scan_number,
+        consecutiveScans: 1,
+        reappeared: false,
+        absentBeforeReappearing: 0,
+        timeline: []
+      });
+
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadHistory() {
+      setHistoryLoading(true);
+
+      try {
+        const timeline = await Promise.all(
+          previousScans.map(async (scan) => {
+            let scanFindings =
+              historyFindingsCache.current.get(
+                scan.scan_id
+              );
+
+            if (!scanFindings) {
+              const result =
+                await api.scans.findings(
+                  scan.scan_id
+                );
+
+              scanFindings = result.findings;
+
+              historyFindingsCache.current.set(
+                scan.scan_id,
+                scanFindings
+              );
+            }
+
+            return {
+              scan_number: scan.scan_number,
+              present: scanFindings.some(
+                (finding) =>
+                  finding.rule_id ===
+                  activeRuleId
+              )
+            };
+          })
+        );
+
+        if (cancelled) {
+          return;
+        }
+
+        const previousAppearances =
+          timeline.filter(
+            (item) => item.present
+          );
+
+        const firstPreviousAppearance =
+          previousAppearances[0];
+
+        const firstDetectedScan =
+          firstPreviousAppearance
+          ? firstPreviousAppearance.scan_number
+          : activeScanNumber;
+
+        // Current scan counts as one.
+        let consecutiveScans = 1;
+
+        // Walk backwards through comparable scans until
+        // we reach a scan where the rule was absent.
+        for (
+          let index = timeline.length - 1;
+          index >= 0;
+          index--
+        ) {
+          if (!timeline[index].present) {
+            break;
+          }
+
+          consecutiveScans++;
+        }
+
+        // Used to explain findings that disappeared
+        // and then came back.
+        let absentBeforeReappearing = 0;
+
+        for (
+          let index = timeline.length - 1;
+          index >= 0;
+          index--
+        ) {
+          if (timeline[index].present) {
+            break;
+          }
+
+          absentBeforeReappearing++;
+        }
+
+        const appearedEarlier =
+          previousAppearances.length > 0;
+
+        const latestPrevious =
+          timeline[timeline.length - 1];
+
+        const reappeared =
+          appearedEarlier &&
+          latestPrevious !== undefined &&
+          !latestPrevious.present;
+
+        setHistory({
+          scope,
+          previousScansChecked:
+            timeline.length,
+          previousAppearances:
+            previousAppearances.length,
+          firstDetectedScan,
+          consecutiveScans,
+          reappeared,
+          absentBeforeReappearing,
+          timeline
+        });
+      } catch {
+        if (!cancelled) {
+          setHistory(undefined);
+        }
+      } finally {
+        if (!cancelled) {
+          setHistoryLoading(false);
+        }
+      }
+    }
+
+    loadHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selected,
+    selectedFinding,
+    data,
+    scans
+  ]);
+
+  // --------------------------------------------------
+  // AI SECTIONS
+  // --------------------------------------------------
 
   const recommendedFix = data
     ? cleanAI(
@@ -1662,6 +1926,10 @@ function AIPage() {
       )
     : '';
 
+  // --------------------------------------------------
+  // REMEDIATION GUIDE
+  // --------------------------------------------------
+
   const remediationGuide =
     data
       ? REMEDIATION_GUIDES[data.rule_id]
@@ -1674,7 +1942,9 @@ function AIPage() {
     command: string
   ) {
     try {
-      await navigator.clipboard.writeText(command);
+      await navigator.clipboard.writeText(
+        command
+      );
 
       setCopiedCommand(command);
 
@@ -1705,7 +1975,9 @@ function AIPage() {
   }
 
   function nextGuideStep() {
-    if (!remediationGuide) return;
+    if (!remediationGuide) {
+      return;
+    }
 
     setGuideStep((step) =>
       Math.min(
@@ -1715,23 +1987,31 @@ function AIPage() {
     );
   }
 
+  // --------------------------------------------------
+  // UI
+  // --------------------------------------------------
+
   return (
     <>
       <PageTitle
         eyebrow="NETGUARD AI"
         title="Explain the evidence"
-        body="NetGuard detects findings deterministically. AI explains the issue while the guided runbook provides controlled remediation steps."
+        body="NetGuard detects findings deterministically. AI explains the issue while historical context and guided remediation help the operator act on it."
       />
 
       <div className="toolbar">
+
+        {/* SCAN SELECTOR */}
         <select
           value={selected}
           onChange={(e) => {
             setSelected(
               Number(e.target.value)
             );
+
             setGuideOpen(false);
             setGuideStep(0);
+            setHistory(undefined);
           }}
         >
           <option value={0}>
@@ -1743,12 +2023,14 @@ function AIPage() {
               key={scan.scan_id}
               value={scan.scan_id}
             >
-              Scan #{scan.scan_number} ·{' '}
+              Scan #{scan.scan_number}
+              {' · '}
               {scan.ai_mode}
             </option>
           ))}
         </select>
 
+        {/* FINDING SELECTOR */}
         <select
           value={selectedFinding}
           disabled={
@@ -1760,8 +2042,10 @@ function AIPage() {
             setSelectedFinding(
               Number(e.target.value)
             );
+
             setGuideOpen(false);
             setGuideStep(0);
+            setHistory(undefined);
           }}
         >
           <option value={0}>
@@ -1775,7 +2059,8 @@ function AIPage() {
               key={finding.finding_id}
               value={finding.finding_id}
             >
-              {finding.rule_id} ·{' '}
+              {finding.rule_id}
+              {' · '}
               {finding.title}
             </option>
           ))}
@@ -1817,7 +2102,10 @@ function AIPage() {
       ) : (
         <div className="ai-list">
 
-          {/* AI EXPLANATION */}
+          {/* ==========================================
+              AI EXPLANATION
+          ========================================== */}
+
           <article className="panel ai-card">
 
             <div>
@@ -1838,6 +2126,7 @@ function AIPage() {
               {data.analysis.severity}
             </Badge>
 
+            {/* WHAT IS WRONG */}
             <div className="ai-section">
               <span className="eyebrow">
                 WHAT IS WRONG
@@ -1848,30 +2137,40 @@ function AIPage() {
               </p>
             </div>
 
+            {/* WHY IT MATTERS */}
             <div className="ai-section">
               <span className="eyebrow">
                 WHY IT MATTERS
               </span>
 
-              <p>{whyItMatters}</p>
+              <p>
+                {whyItMatters}
+              </p>
             </div>
 
+            {/* RECOMMENDED FIX */}
             <div className="ai-section">
               <span className="eyebrow">
                 RECOMMENDED FIX
               </span>
 
-              <p>{recommendedFix}</p>
+              <p>
+                {recommendedFix}
+              </p>
             </div>
 
+            {/* VERIFICATION */}
             <div className="ai-section">
               <span className="eyebrow">
                 VERIFICATION
               </span>
 
-              <p>{verification}</p>
+              <p>
+                {verification}
+              </p>
             </div>
 
+            {/* EVIDENCE */}
             {data.analysis.evidence && (
               <div className="ai-section">
                 <span className="eyebrow">
@@ -1886,6 +2185,138 @@ function AIPage() {
               </div>
             )}
 
+            {/* ======================================
+                HISTORICAL CONTEXT
+            ====================================== */}
+
+            <div className="ai-section">
+
+              <span className="eyebrow">
+                HISTORICAL CONTEXT
+              </span>
+
+              {historyLoading ? (
+                <div className="loading">
+                  <RefreshCw className="spin" />
+                  Checking previous scans…
+                </div>
+              ) : history ? (
+                <>
+                  <div className="metadata">
+
+                    <span>
+                      HISTORY SCOPE
+                      <strong>
+                        {history.scope}
+                      </strong>
+                    </span>
+
+                    <span>
+                      FIRST DETECTED
+                      <strong>
+                        Scan #
+                        {history.firstDetectedScan}
+                      </strong>
+                    </span>
+
+                    <span>
+                      PRIOR APPEARANCES
+                      <strong>
+                        {history.previousAppearances}
+                        {' / '}
+                        {history.previousScansChecked}
+                      </strong>
+                    </span>
+
+                    <span>
+                      CURRENT STREAK
+                      <strong>
+                        {history.consecutiveScans}
+                        {' '}
+                        scan
+                        {history.consecutiveScans !== 1
+                          ? 's'
+                          : ''}
+                      </strong>
+                    </span>
+
+                  </div>
+
+                  <p>
+                    {history.previousScansChecked === 0
+                      ? 'This is the first available comparable scan, so there is no earlier history for this finding.'
+
+                      : history.previousAppearances === 0
+                        ? `This finding was not detected in the previous ${
+                            history.previousScansChecked
+                          } comparable scan${
+                            history.previousScansChecked !== 1
+                              ? 's'
+                              : ''
+                          }.`
+
+                        : history.reappeared
+                          ? `This finding has reappeared. It was previously detected, then was not detected for ${
+                              history.absentBeforeReappearing
+                            } scan${
+                              history.absentBeforeReappearing !== 1
+                                ? 's'
+                                : ''
+                            } before appearing again.`
+
+                          : history.consecutiveScans > 1
+                            ? `This finding is persistent and has been detected in ${
+                                history.consecutiveScans
+                              } consecutive comparable scans.`
+
+                            : 'This finding has appeared previously in the available scan history.'}
+                  </p>
+
+                  {/* SCAN TIMELINE */}
+                  {history.timeline.length > 0 && (
+                    <div className="metadata">
+
+                      {history.timeline.map(
+                        (item) => (
+                          <span
+                            key={
+                              item.scan_number
+                            }
+                          >
+                            SCAN #
+                            {item.scan_number}
+
+                            <strong>
+                              {item.present
+                                ? 'Detected'
+                                : 'Not detected'}
+                            </strong>
+                          </span>
+                        )
+                      )}
+
+                      <span>
+                        SCAN #
+                        {selectedScan?.scan_number}
+
+                        <strong>
+                          Detected
+                        </strong>
+                      </span>
+
+                    </div>
+                  )}
+
+                </>
+              ) : (
+                <p>
+                  Historical context is unavailable
+                  for this finding.
+                </p>
+              )}
+            </div>
+
+            {/* GUIDE BUTTON */}
             {remediationGuide && (
               <button
                 className="primary"
@@ -1895,15 +2326,20 @@ function AIPage() {
                 <ArrowUpRight size={17} />
               </button>
             )}
+
           </article>
 
-          {/* DETERMINISTIC REMEDIATION RUNBOOK */}
+          {/* ==========================================
+              DETERMINISTIC REMEDIATION RUNBOOK
+          ========================================== */}
+
           {guideOpen &&
             remediationGuide &&
             currentGuideStep && (
               <article className="panel ai-card">
 
                 <div className="section-heading">
+
                   <div>
                     <span className="eyebrow">
                       GUIDED REMEDIATION
@@ -1917,9 +2353,12 @@ function AIPage() {
                   <Badge tone="green">
                     Deterministic runbook
                   </Badge>
+
                 </div>
 
+                {/* GUIDE METADATA */}
                 <div className="metadata">
+
                   <span>
                     RULE
                     <strong>
@@ -1930,8 +2369,12 @@ function AIPage() {
                   <span>
                     STEP
                     <strong>
-                      {guideStep + 1} /{' '}
-                      {remediationGuide.steps.length}
+                      {guideStep + 1}
+                      {' / '}
+                      {
+                        remediationGuide
+                          .steps.length
+                      }
                     </strong>
                   </span>
 
@@ -1941,34 +2384,45 @@ function AIPage() {
                       {data.analysis.severity}
                     </strong>
                   </span>
+
                 </div>
 
+                {/* CAUTION */}
                 {remediationGuide.caution && (
                   <div className="error">
                     <AlertTriangle size={18} />
 
                     <span>
-                      {remediationGuide.caution}
+                      {
+                        remediationGuide
+                          .caution
+                      }
                     </span>
                   </div>
                 )}
 
+                {/* RULE REMEDIATION */}
                 {guideStep === 0 &&
                   selectedFindingData?.remediation && (
                     <div className="ai-section">
+
                       <span className="eyebrow">
                         RULE REMEDIATION
                       </span>
 
                       <p>
                         {
-                          selectedFindingData.remediation
+                          selectedFindingData
+                            .remediation
                         }
                       </p>
+
                     </div>
                   )}
 
+                {/* STEP TITLE */}
                 <div className="ai-section">
+
                   <span className="eyebrow">
                     STEP {guideStep + 1}
                   </span>
@@ -1976,9 +2430,12 @@ function AIPage() {
                   <h2>
                     {currentGuideStep.title}
                   </h2>
+
                 </div>
 
+                {/* WHERE */}
                 <div className="ai-section">
+
                   <span className="eyebrow">
                     WHERE
                   </span>
@@ -1986,9 +2443,12 @@ function AIPage() {
                   <p>
                     {currentGuideStep.where}
                   </p>
+
                 </div>
 
+                {/* ACTION */}
                 <div className="ai-section">
+
                   <span className="eyebrow">
                     WHAT TO DO
                   </span>
@@ -1996,20 +2456,28 @@ function AIPage() {
                   <p>
                     {currentGuideStep.action}
                   </p>
+
                 </div>
 
+                {/* COMMANDS */}
                 {currentGuideStep.commands &&
-                  currentGuideStep.commands.length > 0 && (
+                  currentGuideStep.commands.length >
+                    0 && (
                     <div className="ai-section">
+
                       <span className="eyebrow">
                         COMMANDS
                       </span>
 
                       {currentGuideStep.commands.map(
-                        (command, index) => (
+                        (
+                          command,
+                          index
+                        ) => (
                           <div
                             key={`${command}-${index}`}
                           >
+
                             <pre>
                               {command}
                             </pre>
@@ -2017,21 +2485,28 @@ function AIPage() {
                             <button
                               className="secondary"
                               onClick={() =>
-                                copyCommand(command)
+                                copyCommand(
+                                  command
+                                )
                               }
                             >
-                              {copiedCommand === command
+                              {copiedCommand ===
+                              command
                                 ? 'Copied ✓'
                                 : 'Copy command'}
                             </button>
+
                           </div>
                         )
                       )}
+
                     </div>
                   )}
 
+                {/* IMPORTANT NOTE */}
                 {currentGuideStep.note && (
                   <div className="ai-section">
+
                     <span className="eyebrow">
                       IMPORTANT
                     </span>
@@ -2039,21 +2514,29 @@ function AIPage() {
                     <p>
                       {currentGuideStep.note}
                     </p>
+
                   </div>
                 )}
 
+                {/* EXPECTED RESULT */}
                 {currentGuideStep.expected && (
                   <div className="ai-section">
+
                     <span className="eyebrow">
                       EXPECTED RESULT
                     </span>
 
                     <p>
-                      {currentGuideStep.expected}
+                      {
+                        currentGuideStep
+                          .expected
+                      }
                     </p>
+
                   </div>
                 )}
 
+                {/* CONTROLS */}
                 <div className="modal-actions">
 
                   <button
@@ -2075,13 +2558,16 @@ function AIPage() {
                   )}
 
                   {guideStep <
-                  remediationGuide.steps.length - 1 ? (
+                  remediationGuide.steps.length -
+                    1 ? (
                     <button
                       className="primary"
                       onClick={nextGuideStep}
                     >
                       Mark Complete & Next
-                      <ArrowUpRight size={16} />
+                      <ArrowUpRight
+                        size={16}
+                      />
                     </button>
                   ) : (
                     <button
@@ -2090,10 +2576,14 @@ function AIPage() {
                         nav('/simulator')
                       }
                     >
-                      Test in Configuration Simulator
-                      <FlaskConical size={17} />
+                      Test in Configuration
+                      Simulator
+                      <FlaskConical
+                        size={17}
+                      />
                     </button>
                   )}
+
                 </div>
 
               </article>
