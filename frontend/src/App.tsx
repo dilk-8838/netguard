@@ -7,6 +7,7 @@ import './styles.css';
 
 
 const fmt=(v?:string|number)=>v===undefined||v===null?'—':typeof v==='number'?v.toLocaleString():new Date(v).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
+async function withMinDelay<T>(promise:Promise<T>,minimumMs=700):Promise<T>{const [result]=await Promise.all([promise,new Promise<void>(resolve=>window.setTimeout(resolve,minimumMs))]);return result}
  type Theme="dark"|"light"|"system"; function applyTheme(theme:Theme){const resolved=theme==="system"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):theme;document.documentElement.dataset.theme=resolved;document.documentElement.dataset.themePreference=theme}
 function Badge({children,tone='neutral'}:{children:React.ReactNode;tone?:string}){return <span className={`badge ${tone.toLowerCase().replace(/ /g,'-')}`}>{children}</span>}
 function Score({label,value,accent}:{label:string;value?:number;accent:string}){return <div className="score"><div className="score-ring" style={{'--score':`${value??0}%`,'--accent':accent} as React.CSSProperties}><strong>{value??'—'}</strong><span>/100</span></div><div><b>{label}</b><small>Backend verified metric</small></div></div>}
@@ -198,8 +199,209 @@ function Auth({
   );
 }
 function PageTitle({eyebrow,title,body,action}:{eyebrow?:string;title:string;body?:string;action?:React.ReactNode}){return <div className="page-title"><div>{eyebrow&&<span className="eyebrow">{eyebrow}</span>}<h1>{title}</h1>{body&&<p>{body}</p>}</div>{action}</div>}
-function DashboardPage(){const [data,setData]=useState<Dashboard>();const [err,setErr]=useState('');useEffect(()=>{api.scans.dashboard().then(setData).catch(e=>setErr(errorMessage(e)))},[]);return <><PageTitle eyebrow="COMMAND CENTER" title="Operational overview" body="A live view of your configuration security posture." action={<NavLink className="primary" to="/upload"><UploadCloud size={17}/>Upload configuration</NavLink>}/>{err&&<ErrorBox message={err}/>} {!data?<div className="loading"><RefreshCw className="spin"/>Loading dashboard…</div>:<><div className="metric-grid"><div className="metric"><small>TOTAL SCANS</small><strong>{data.total_scans}</strong><span><ArrowUpRight/>All time</span></div><div className="metric"><small>TOTAL FINDINGS</small><strong>{data.total_findings}</strong><span className="warning"><AlertTriangle/>Across all scans</span></div><div className="metric"><small>HIGH FINDINGS</small><strong className="red">{data.high_findings}</strong><span>Prioritize remediation</span></div><div className="metric"><small>LATEST STATUS</small><strong className="green">{data.latest_scan?.status||'—'}</strong><span>{data.latest_scan?fmt(data.latest_scan.completed_at):'No completed scans'}</span></div></div><section className="panel hero-panel"><div><span className="eyebrow">LATEST SECURITY SCAN</span><h2>{data.latest_scan?'Scan #'+data.latest_scan.scan_number:'Your first scan is one upload away'}</h2><p>{data.latest_scan?'Review evidence, resolve findings, and generate an executive-ready report.':'Upload a .cfg, .conf, or .txt file to begin deterministic analysis.'}</p>{data.latest_scan&&<NavLink className="text-link" to={`/scans/${data.latest_scan.scan_id}`}>Open scan details <ArrowUpRight size={15}/></NavLink>}</div><div className="score-row"><Score label="Risk score" value={data.latest_scan?.risk_score} accent="#ef6a5b"/><Score label="Compliance" value={data.latest_scan?.compliance_score} accent="#63d8a4"/></div></section><div className="section-heading"><h2>Operator principles</h2><span>Built for evidence, not noise</span></div><div className="principles"><div><ShieldCheck/><b>Deterministic source of truth</b><p>NetGuard’s compliance engine owns findings and scores.</p></div><div><Search/><b>Evidence-led review</b><p>Every issue connects to evidence, remediation, and a control.</p></div><div><Brain/><b>Explainable intelligence</b><p>AI adds context after detection—never invented findings.</p></div></div></>}</>}
-function UploadPage(){const [file,setFile]=useState<File>();const [drag,setDrag]=useState(false);const [result,setResult]=useState<any>();const [mode,setMode]=useState<AIMode>('NVIDIA NIM');const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const nav=useNavigate();function choose(f?:File){if(!f)return;if(!['.txt','.cfg','.conf'].some(x=>f.name.toLowerCase().endsWith(x))){setErr('Use a .txt, .cfg, or .conf file.');return}if(f.size>5*1024*1024){setErr('The file is larger than the 5 MB limit.');return}setErr('');setFile(f)}async function upload(){if(!file)return;setBusy(true);try{setResult(await api.configurations.upload(file))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}async function scan(){if(!result)return;setBusy(true);try{const s=await api.scans.create(result.configuration_id,mode);nav(`/scans/${s.scan_id}`)}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="INGEST CONFIGURATION" title="Upload a configuration" body="Bring a device configuration into the evidence pipeline."/><div className="upload-layout"><div className="panel"><div className={`dropzone ${drag?'drag':''}`} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);choose(e.dataTransfer.files[0])}}><UploadCloud size={36}/><h3>{file?file.name:'Drop configuration here'}</h3><p>{file?`${(file.size/1024).toFixed(1)} KB ready for validation`:'TXT, CFG, or CONF · maximum 5 MB'}</p><label className="secondary">Browse files<input type="file" accept=".txt,.cfg,.conf" hidden onChange={e=>choose(e.target.files?.[0])}/></label></div>{err&&<ErrorBox message={err}/>} {!result&&file&&<button className="primary full" onClick={upload} disabled={busy}>{busy?'Validating and uploading…':'Upload configuration'}</button>}</div>{result&&<div className="panel result-panel"><div className="success-line"><CheckCircle2/>Upload verified</div><h2>{result.filename}</h2><div className="metadata"><span>SIZE<strong>{(result.file_size/1024).toFixed(1)} KB</strong></span><span>VENDOR<strong>{result.detected_vendor||'Unknown'}</strong></span><span>CONFIGURATION ID<strong>#{result.configuration_id}</strong></span><span>SHA-256<strong className="hash">{result.file_hash}</strong></span></div><div className="provider"><span className="eyebrow">EXPLANATION PROVIDER</span>{(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=><button className={mode===x?'selected':''} key={x} onClick={()=>setMode(x)}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}</button>)}</div><button className="primary full" onClick={scan} disabled={busy}>{busy?'Starting scan…':'Start security scan'}<ArrowUpRight size={17}/></button></div>}</div></>}
+function DashboardPage(){
+  const [data,setData]=useState<Dashboard>();
+  const [err,setErr]=useState('');
+
+  useEffect(()=>{
+    api.scans.dashboard().then(setData).catch(e=>setErr(errorMessage(e)));
+  },[]);
+
+  const latest=data?.latest_scan;
+
+  return <>
+    <PageTitle
+      eyebrow="COMMAND CENTER"
+      title="Operational overview"
+      body="Current view of your configuration security posture."
+      action={<NavLink className="primary" to="/upload"><UploadCloud size={17}/>New security scan</NavLink>}
+    />
+
+    {err&&<ErrorBox message={err}/>}
+
+    {!data
+      ? <div className="loading operation-loading"><RefreshCw className="spin"/><div><b>Loading security posture</b><span>Preparing your latest verified metrics…</span></div></div>
+      : <>
+        <div className="metric-grid dashboard-metrics">
+          <div className="metric dashboard-metric">
+            <div className="metric-top"><small>TOTAL SCANS</small><span className="metric-icon"><LayoutDashboard size={15}/></span></div>
+            <strong>{data.total_scans}</strong>
+            <span><ArrowUpRight/>Completed security analyses</span>
+          </div>
+
+          <div className="metric dashboard-metric">
+            <div className="metric-top"><small>TOTAL FINDINGS</small><span className="metric-icon blue"><Search size={15}/></span></div>
+            <strong>{data.total_findings}</strong>
+            <span>Across all completed scans</span>
+          </div>
+
+          <div className="metric dashboard-metric high-metric">
+            <div className="metric-top"><small>HIGH SEVERITY</small><span className="metric-icon danger"><AlertTriangle size={15}/></span></div>
+            <strong className="red">{data.high_findings}</strong>
+            <span className="warning">Prioritize remediation</span>
+          </div>
+
+          <div className="metric dashboard-metric">
+            <div className="metric-top"><small>LATEST SCAN</small><span className="metric-icon success"><CheckCircle2 size={15}/></span></div>
+            <strong className={latest?.status==='Completed'?'green status-value':'status-value'}>{latest?.status||'—'}</strong>
+            <span>{latest?fmt(latest.completed_at):'No completed scans'}</span>
+          </div>
+        </div>
+
+        <section className="panel hero-panel dashboard-hero">
+          <div className="dashboard-hero-copy">
+            <div className="dashboard-hero-kicker">
+              <span className="eyebrow">LATEST SECURITY SCAN</span>
+              {latest&&<Badge tone="green">{latest.status}</Badge>}
+            </div>
+
+            <h2>{latest?`Scan #${latest.scan_number}`:'Your first scan is one upload away'}</h2>
+
+            <p>{latest
+              ? 'Review deterministic findings, inspect evidence, and continue remediation from the latest completed analysis.'
+              : 'Upload a .cfg, .conf, or .txt configuration file to begin deterministic security analysis.'}</p>
+
+            {latest&&<div className="dashboard-scan-meta">
+              <span>FINDINGS<b>{latest.total_findings??0}</b></span>
+              <span>HIGH<b className="red">{latest.high_findings??0}</b></span>
+              <span>ENGINE<b>Deterministic</b></span>
+            </div>}
+
+            <NavLink className="dashboard-open-scan" to={latest?`/scans/${latest.scan_id}`:'/upload'}>
+              {latest?'Open scan details':'Start first scan'} <ArrowUpRight size={15}/>
+            </NavLink>
+          </div>
+
+          <div className="dashboard-score-zone">
+            <div className="score-zone-label"><span>SECURITY POSTURE</span><small>Backend verified metrics</small></div>
+            <div className="score-row">
+              <Score label="Risk score" value={latest?.risk_score} accent="#ef6a5b"/>
+              <Score label="Compliance" value={latest?.compliance_score} accent="#63d8a4"/>
+            </div>
+          </div>
+        </section>
+
+        <div className="dashboard-principle-heading">
+          <div>
+            <span className="eyebrow">NETGUARD PRINCIPLE</span>
+            <h2>Rules determine.<span> AI explains.</span></h2>
+          </div>
+          <p>Detection stays deterministic while AI provides context only after evidence exists.</p>
+        </div>
+
+        <div className="principles dashboard-principles">
+          <div><ShieldCheck/><b>Deterministic detection</b><p>Compliance rules determine findings, severity, evidence, and security scores.</p></div>
+          <div><Search/><b>Evidence-led review</b><p>Every finding connects directly to configuration evidence and a security control.</p></div>
+          <div><Brain/><b>Explainable intelligence</b><p>AI explains detected issues and remediation after the deterministic engine finishes.</p></div>
+        </div>
+      </>
+    }
+  </>;
+}
+function UploadPage(){
+  const [file,setFile]=useState<File>();
+  const [drag,setDrag]=useState(false);
+  const [result,setResult]=useState<any>();
+  const [mode,setMode]=useState<AIMode>('NVIDIA NIM');
+  const [phase,setPhase]=useState<'idle'|'uploading'|'scanning'>('idle');
+  const [err,setErr]=useState('');
+  const nav=useNavigate();
+
+  function choose(f?:File){
+    if(!f)return;
+    if(!['.txt','.cfg','.conf'].some(x=>f.name.toLowerCase().endsWith(x))){setErr('Use a .txt, .cfg, or .conf file.');return}
+    if(f.size>5*1024*1024){setErr('The file is larger than the 5 MB limit.');return}
+    setErr('');
+    setResult(undefined);
+    setFile(f);
+  }
+
+  async function upload(){
+    if(!file)return;
+    setPhase('uploading');
+    setErr('');
+    try{
+      setResult(await withMinDelay(api.configurations.upload(file),650));
+    }catch(e){
+      setErr(errorMessage(e));
+    }finally{
+      setPhase('idle');
+    }
+  }
+
+  async function scan(){
+    if(!result)return;
+    setPhase('scanning');
+    setErr('');
+    try{
+      const s=await withMinDelay(api.scans.create(result.configuration_id,mode),1100);
+      nav(`/scans/${s.scan_id}`);
+    }catch(e){
+      setErr(errorMessage(e));
+      setPhase('idle');
+    }
+  }
+
+  const busy=phase!=='idle';
+
+  return <>
+    <PageTitle eyebrow="INGEST CONFIGURATION" title="Upload a configuration" body="Validate a device configuration, choose the explanation layer, then run deterministic security checks."/>
+
+    <div className="upload-layout">
+      <div className="panel upload-panel">
+        <div
+          className={`dropzone ${drag?'drag':''} ${file?'has-file':''}`}
+          onDragOver={e=>{e.preventDefault();setDrag(true)}}
+          onDragLeave={()=>setDrag(false)}
+          onDrop={e=>{e.preventDefault();setDrag(false);choose(e.dataTransfer.files[0])}}
+        >
+          {file?<CheckCircle2 size={36}/>:<UploadCloud size={36}/>}
+          <span className="eyebrow">{file?'CONFIGURATION READY':'STEP 1 · CONFIGURATION'}</span>
+          <h3>{file?file.name:'Drop configuration here'}</h3>
+          <p>{file?`${(file.size/1024).toFixed(1)} KB · ready for validation`:'TXT, CFG, or CONF · maximum 5 MB'}</p>
+          <label className="secondary">{file?'Choose another file':'Browse files'}<input type="file" accept=".txt,.cfg,.conf" hidden onChange={e=>choose(e.target.files?.[0])}/></label>
+        </div>
+
+        {err&&<ErrorBox message={err}/>}
+
+        {!result&&file&&<button className="primary full" onClick={upload} disabled={busy}>
+          {phase==='uploading'?<><RefreshCw className="spin" size={16}/>Validating configuration…</>:'Validate & upload configuration'}
+        </button>}
+      </div>
+
+      <div className={`panel result-panel ${!result?'result-panel-pending':''}`}>
+        {!result
+          ? <div className="upload-awaiting"><ShieldCheck size={30}/><span className="eyebrow">STEP 2 · SECURITY SCAN</span><h2>Waiting for a validated configuration</h2><p>Vendor detection and scan controls will appear here after upload verification.</p></div>
+          : <>
+            <div className="success-line"><CheckCircle2/>Configuration verified</div>
+            <h2>{result.filename}</h2>
+
+            <div className="metadata">
+              <span>SIZE<strong>{(result.file_size/1024).toFixed(1)} KB</strong></span>
+              <span>VENDOR<strong>{result.detected_vendor||'Unknown'}</strong></span>
+              <span>CONFIGURATION ID<strong>#{result.configuration_id}</strong></span>
+              <span>SHA-256<strong className="hash">{result.file_hash}</strong></span>
+            </div>
+
+            <div className="provider">
+              <span className="eyebrow">STEP 2 · EXPLANATION PROVIDER</span>
+              <p className="provider-note">Findings are determined by NetGuard rules. AI is used only to explain detected evidence.</p>
+              {(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=><button className={mode===x?'selected':''} key={x} onClick={()=>setMode(x)} disabled={busy}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}</button>)}
+            </div>
+
+            <button className="primary full scan-button" onClick={scan} disabled={busy}>
+              {phase==='scanning'?<><RefreshCw className="spin" size={16}/>Running deterministic checks…</>:<>Start security scan<ArrowUpRight size={17}/></>}
+            </button>
+
+            {phase==='scanning'&&<div className="operation-progress" role="status">
+              <div className="operation-progress-bar"><span/></div>
+              <div><b>Analyzing configuration</b><small>Parsing evidence, evaluating deterministic controls, and preparing verified results.</small></div>
+            </div>}
+          </>}
+      </div>
+    </div>
+  </>;
+}
 function Findings({
   scanId,
   findings
@@ -475,7 +677,7 @@ function ReportPage(){const {scanId}=useParams();const [report,setReport]=useSta
   findings={report.findings}
 /></>}
 function Configs({onSelect}:{onSelect:(c:Configuration)=>void}){const [items,setItems]=useState<Configuration[]>([]);useEffect(()=>{api.configurations.list().then(setItems).catch(()=>{})},[]);return <div className="config-list">{items.map(c=><button className="config-item" key={c.id} onClick={()=>onSelect(c)}><FileText size={18}/><span><b>{c.filename}</b><small>{c.detected_vendor||'Unknown'} · {fmt(c.created_at)}</small></span><ArrowUpRight size={15}/></button>)}{!items.length&&<Empty title="No configurations uploaded yet." body="Upload a configuration to use the simulator."/>}</div>}
-function SimulatorPage(){const [config,setConfig]=useState<Configuration>();const [text,setText]=useState('');const [result,setResult]=useState<Simulation>();const [busy,setBusy]=useState(false);const [err,setErr]=useState('');async function run(){if(!config?.id)return;setBusy(true);try{setResult(await api.simulator.run(config.id,text))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="SECURITY INTELLIGENCE" title="Configuration simulator" body="Test a proposed configuration safely. Stored configurations are never modified."/><div className="sim-layout"><div className="panel"><span className="eyebrow">1 · SELECT BASELINE</span><Configs onSelect={c=>{setConfig(c);setText('');setResult(undefined)}}/>{config&&<div className="selected-config"><CheckCircle2/> Baseline: <b>{config.filename}</b></div>}</div><div className="panel editor-panel"><span className="eyebrow">2 · SIMULATE CHANGE</span><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the proposed configuration here…"/><button className="primary" disabled={!config||!text||busy} onClick={run}>{busy?'Running simulation…':'Run simulation'}<FlaskConical size={16}/></button></div></div>{err&&<ErrorBox message={err}/>} {result&&<div className="simulation-result"><div className="sim-banner"><FlaskConical/><div><b>Simulation result</b><span>This is a what-if analysis. No stored configuration was changed.</span></div></div><div className="metric-grid"><div className="metric"><small>BASELINE RISK</small><strong>{result.baseline.risk_score}</strong><span>Simulated: {result.simulated.risk_score}</span></div><div className="metric"><small>BASELINE COMPLIANCE</small><strong>{result.baseline.compliance_score}</strong><span>Simulated: {result.simulated.compliance_score}</span></div><div className="metric"><small>RESOLVED</small><strong className="green">{result.findings.resolved.length}</strong></div><div className="metric"><small>NEW FINDINGS</small><strong className="red">{result.findings.new.length}</strong></div></div><div className="panel diff"><span className="eyebrow">CONFIGURATION DIFF</span><pre>{result.configuration_diff.unified_diff.join('\n')||'No changes detected.'}</pre></div></div>}</>}
+function SimulatorPage(){const [config,setConfig]=useState<Configuration>();const [text,setText]=useState('');const [result,setResult]=useState<Simulation>();const [busy,setBusy]=useState(false);const [err,setErr]=useState('');async function run(){if(!config?.id)return;setBusy(true);setErr('');setResult(undefined);try{setResult(await withMinDelay(api.simulator.run(config.id,text),850))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="SECURITY INTELLIGENCE" title="Configuration simulator" body="Test a proposed configuration safely. Stored configurations are never modified."/><div className="sim-layout"><div className="panel"><span className="eyebrow">1 · SELECT BASELINE</span><Configs onSelect={c=>{setConfig(c);setText('');setResult(undefined)}}/>{config&&<div className="selected-config"><CheckCircle2/> Baseline: <b>{config.filename}</b></div>}</div><div className="panel editor-panel"><span className="eyebrow">2 · SIMULATE CHANGE</span><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the proposed configuration here…"/><button className="primary" disabled={!config||!text||busy} onClick={run}>{busy?'Evaluating simulated configuration…':'Run simulation'}<FlaskConical size={16}/></button></div></div>{err&&<ErrorBox message={err}/>} {result&&<div className="simulation-result"><div className="sim-banner"><FlaskConical/><div><b>Simulation result</b><span>This is a what-if analysis. No stored configuration was changed.</span></div></div><div className="metric-grid"><div className="metric"><small>BASELINE RISK</small><strong>{result.baseline.risk_score}</strong><span>Simulated: {result.simulated.risk_score}</span></div><div className="metric"><small>BASELINE COMPLIANCE</small><strong>{result.baseline.compliance_score}</strong><span>Simulated: {result.simulated.compliance_score}</span></div><div className="metric"><small>RESOLVED</small><strong className="green">{result.findings.resolved.length}</strong></div><div className="metric"><small>NEW FINDINGS</small><strong className="red">{result.findings.new.length}</strong></div></div><div className="panel diff"><span className="eyebrow">CONFIGURATION DIFF</span><pre>{result.configuration_diff.unified_diff.join('\n')||'No changes detected.'}</pre></div></div>}</>}
 function extractAISection(
   text: string,
   section: string
@@ -1650,11 +1852,13 @@ function AIPage() {
     setGuideStep(0);
     setLoadingAI(true);
 
-    api.scans
-      .findingAI(
+    withMinDelay(
+      api.scans.findingAI(
         selected,
         selectedFinding
-      )
+      ),
+      900
+    )
       .then(setData)
       .catch((e) => {
         setData(undefined);
@@ -2075,6 +2279,14 @@ function AIPage() {
             Provider: {selectedScan.ai_mode}
           </Badge>
         )}
+
+        {data && (
+          <Badge tone={data.cached ? 'neutral' : 'green'}>
+            {data.cached
+              ? `Cached · ${data.cache_source || 'saved analysis'}`
+              : `Generated · ${data.ai_mode}`}
+          </Badge>
+        )}
       </div>
 
       {err && (
@@ -2095,9 +2307,9 @@ function AIPage() {
           title="No findings are available for this scan."
         />
       ) : loadingAI ? (
-        <div className="loading">
-          <RefreshCw className="spin" />
-          Loading explanation…
+        <div className="loading operation-loading ai-loading">
+          <div className="ai-orbit"><Brain size={20}/><span/><span/></div>
+          <div><b>Preparing explanation</b><span>Grounding the explanation in the deterministic finding and its evidence…</span></div>
         </div>
       ) : !data ? (
         <Empty
@@ -3415,10 +3627,7 @@ function PolicyStudioPage() {
   // --------------------------------------------------
 
   async function evaluate() {
-    if (
-      !selectedPolicy ||
-      !selectedScan
-    ) {
+    if (!selectedPolicy || !selectedScan) {
       return;
     }
 
@@ -3427,23 +3636,20 @@ function PolicyStudioPage() {
     setEvaluation(undefined);
 
     try {
-      const result =
-        await api.scans.evaluatePolicy(
+      const result = await withMinDelay(
+        api.scans.evaluatePolicy(
           selectedScan,
           {
-            policy_name:
-              selectedPolicy.name,
-
-            rule_ids:
-              selectedPolicy.rule_ids
+            policy_name: selectedPolicy.name,
+            rule_ids: selectedPolicy.rule_ids
           }
-        );
+        ),
+        700
+      );
 
       setEvaluation(result);
     } catch (e) {
-      setErr(
-        errorMessage(e)
-      );
+      setErr(errorMessage(e));
     } finally {
       setBusy(false);
     }
