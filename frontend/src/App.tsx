@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {BrowserRouter,useNavigate,useLocation,useParams,Routes,Route,NavLink,Navigate} from 'react-router-dom';
-import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff} from 'lucide-react';
+import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff,GitCompareArrows} from 'lucide-react';
 import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,Scan,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
 import './styles.css';
 
@@ -10,7 +10,9 @@ function Badge({children,tone='neutral'}:{children:React.ReactNode;tone?:string}
 function Score({label,value,accent}:{label:string;value?:number;accent:string}){return <div className="score"><div className="score-ring" style={{'--score':`${value??0}%`,'--accent':accent} as React.CSSProperties}><strong>{value??'—'}</strong><span>/100</span></div><div><b>{label}</b><small>Backend verified metric</small></div></div>}
 function Empty({title,body='Nothing to show here yet.'}:{title:string;body?:string}){return <div className="empty"><ShieldCheck size={28}/><h3>{title}</h3><p>{body}</p></div>}
 function ErrorBox({message}:{message:string}){return <div className="error"><AlertTriangle size={18}/>{message}</div>}
-function Shell({user,onLogout,children}:{user:User;onLogout:()=>Promise<void>;children:React.ReactNode}){const [open,setOpen]=useState(false);const [accountOpen,setAccountOpen]=useState(false);const [logoutOpen,setLogoutOpen]=useState(false);const [logoutError,setLogoutError]=useState('');const accountRef=useRef<HTMLDivElement>(null);const nav=useNavigate();const location=useLocation();const initials=user.full_name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();useEffect(()=>{const close=(e:MouseEvent)=>{if(accountRef.current&&!accountRef.current.contains(e.target as Node))setAccountOpen(false)};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){setAccountOpen(false);setLogoutOpen(false)}};document.addEventListener('mousedown',close);document.addEventListener('keydown',esc);return()=>{document.removeEventListener('mousedown',close);document.removeEventListener('keydown',esc)}},[]);const navItems=[['MAIN','/dashboard','Dashboard',LayoutDashboard],['','/upload','Upload Configuration',UploadCloud],['','/findings','Findings',Search],['','/reports','Reports',FileText],['','/history','History',History],['SECURITY INTELLIGENCE','/simulator','Configuration Simulator',FlaskConical],['','/ai','NetGuard AI',Brain],['ACCOUNT','/settings','Settings',Settings],['','/help','Help & Support',LifeBuoy],['','/profile','Profile',UserCircle]] as const;async function confirmLogout(){try{setLogoutError('');await onLogout();setLogoutOpen(false)}catch(e){setLogoutError(errorMessage(e))}}return <div className="app"><aside className={open?'open':''}><NavLink className="brand" to="/dashboard" aria-label="Go to dashboard"><div className="brand-mark"><ShieldCheck/></div><div><b>NETGUARD</b><small>SECURITY CONSOLE</small></div></NavLink><button className="icon-btn mobile-only" onClick={()=>setOpen(false)} aria-label="Close navigation"><X/></button><nav>{navItems.map(([group,to,label,Icon])=><div key={to}>{group&&<div className="nav-label">{group}</div>}<NavLink onClick={()=>setOpen(false)} className={({isActive})=>isActive?'active':''} to={to}><Icon size={17}/>{label}</NavLink></div>)}</nav><button className="logout" onClick={()=>setLogoutOpen(true)}><LogOut size={17}/>Log out</button></aside><main><header><button className="icon-btn mobile-only" onClick={()=>setOpen(true)} aria-label="Open navigation"><Menu/></button><div><span className="eyebrow">SECURITY OPERATIONS</span><h2>{location.pathname.includes('dashboard')?'Overview':'NetGuard Console'}</h2></div><div className="account-wrap" ref={accountRef}><button className="account-button" aria-expanded={accountOpen} aria-haspopup="menu" onClick={()=>setAccountOpen(x=>!x)}><span className="avatar">{initials}</span><span className="account-name">{user.full_name}</span><ChevronDown size={14} className={accountOpen?'rotate':''}/></button>{accountOpen&&<div className="account-menu" role="menu"><div className="account-menu-head"><b>{user.full_name}</b><small>{user.email}</small></div><NavLink to="/profile" onClick={()=>setAccountOpen(false)} role="menuitem"><UserCircle size={16}/>Profile</NavLink><NavLink to="/settings" onClick={()=>setAccountOpen(false)} role="menuitem"><Settings size={16}/>Settings</NavLink><NavLink to="/help" onClick={()=>setAccountOpen(false)} role="menuitem"><LifeBuoy size={16}/>Help & Support</NavLink><button onClick={()=>{setAccountOpen(false);setLogoutOpen(true)}} role="menuitem"><LogOut size={16}/>Log out</button></div>}</div></header><div className="content">{children}</div></main>{logoutOpen&&<div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setLogoutOpen(false);setLogoutError('')}}}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title"><div className="modal-icon"><LogOut/></div><h2 id="logout-title">Log out of NetGuard?</h2><p>You will need to sign in again to access your account.</p>{logoutError&&<ErrorBox message={logoutError}/>}<div className="modal-actions"><button className="secondary" onClick={()=>setLogoutOpen(false)}>Cancel</button><button className="danger" onClick={confirmLogout}>Log out</button></div></div></div>}</div>}
+function Shell({user,onLogout,children}:{user:User;onLogout:()=>Promise<void>;children:React.ReactNode}){const [open,setOpen]=useState(false);const [accountOpen,setAccountOpen]=useState(false);const [logoutOpen,setLogoutOpen]=useState(false);const [logoutError,setLogoutError]=useState('');const accountRef=useRef<HTMLDivElement>(null);const nav=useNavigate();const location=useLocation();const initials=user.full_name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();useEffect(()=>{const close=(e:MouseEvent)=>{if(accountRef.current&&!accountRef.current.contains(e.target as Node))setAccountOpen(false)};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){setAccountOpen(false);setLogoutOpen(false)}};document.addEventListener('mousedown',close);document.addEventListener('keydown',esc);return()=>{document.removeEventListener('mousedown',close);document.removeEventListener('keydown',esc)}},[]);const navItems=[['MAIN','/dashboard','Dashboard',LayoutDashboard],['','/upload','Upload Configuration',UploadCloud],['','/findings','Findings',Search],['','/reports','Reports',FileText],['','/history','History',History],['SECURITY INTELLIGENCE','/compare','Scan Comparison',GitCompareArrows],
+['','/simulator','Configuration Simulator',FlaskConical],
+['','/ai','NetGuard AI',Brain],['ACCOUNT','/settings','Settings',Settings],['','/help','Help & Support',LifeBuoy],['','/profile','Profile',UserCircle]] as const;async function confirmLogout(){try{setLogoutError('');await onLogout();setLogoutOpen(false)}catch(e){setLogoutError(errorMessage(e))}}return <div className="app"><aside className={open?'open':''}><NavLink className="brand" to="/dashboard" aria-label="Go to dashboard"><div className="brand-mark"><ShieldCheck/></div><div><b>NETGUARD</b><small>SECURITY CONSOLE</small></div></NavLink><button className="icon-btn mobile-only" onClick={()=>setOpen(false)} aria-label="Close navigation"><X/></button><nav>{navItems.map(([group,to,label,Icon])=><div key={to}>{group&&<div className="nav-label">{group}</div>}<NavLink onClick={()=>setOpen(false)} className={({isActive})=>isActive?'active':''} to={to}><Icon size={17}/>{label}</NavLink></div>)}</nav><button className="logout" onClick={()=>setLogoutOpen(true)}><LogOut size={17}/>Log out</button></aside><main><header><button className="icon-btn mobile-only" onClick={()=>setOpen(true)} aria-label="Open navigation"><Menu/></button><div><span className="eyebrow">SECURITY OPERATIONS</span><h2>{location.pathname.includes('dashboard')?'Overview':'NetGuard Console'}</h2></div><div className="account-wrap" ref={accountRef}><button className="account-button" aria-expanded={accountOpen} aria-haspopup="menu" onClick={()=>setAccountOpen(x=>!x)}><span className="avatar">{initials}</span><span className="account-name">{user.full_name}</span><ChevronDown size={14} className={accountOpen?'rotate':''}/></button>{accountOpen&&<div className="account-menu" role="menu"><div className="account-menu-head"><b>{user.full_name}</b><small>{user.email}</small></div><NavLink to="/profile" onClick={()=>setAccountOpen(false)} role="menuitem"><UserCircle size={16}/>Profile</NavLink><NavLink to="/settings" onClick={()=>setAccountOpen(false)} role="menuitem"><Settings size={16}/>Settings</NavLink><NavLink to="/help" onClick={()=>setAccountOpen(false)} role="menuitem"><LifeBuoy size={16}/>Help & Support</NavLink><button onClick={()=>{setAccountOpen(false);setLogoutOpen(true)}} role="menuitem"><LogOut size={16}/>Log out</button></div>}</div></header><div className="content">{children}</div></main>{logoutOpen&&<div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setLogoutOpen(false);setLogoutError('')}}}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title"><div className="modal-icon"><LogOut/></div><h2 id="logout-title">Log out of NetGuard?</h2><p>You will need to sign in again to access your account.</p>{logoutError&&<ErrorBox message={logoutError}/>}<div className="modal-actions"><button className="secondary" onClick={()=>setLogoutOpen(false)}>Cancel</button><button className="danger" onClick={confirmLogout}>Log out</button></div></div></div>}</div>}
 function Auth({
   mode,
   onAuthenticated
@@ -505,7 +507,1026 @@ function extractAISection(
     .slice(contentStart, end)
     .trim();
 }
+function ScanComparisonPage() {
+  const [scans, setScans] = useState<Scan[]>([]);
+  const [baseScanId, setBaseScanId] = useState<number>(0);
+  const [currentScanId, setCurrentScanId] = useState<number>(0);
+
+  const [baseFindings, setBaseFindings] = useState<Finding[]>([]);
+  const [currentFindings, setCurrentFindings] = useState<Finding[]>([]);
+
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    api.scans
+      .list()
+      .then((result) => {
+        const completed = result.filter(
+          (scan) => scan.status === 'Completed'
+        );
+
+        setScans(completed);
+
+        if (completed[0]) {
+          setCurrentScanId(completed[0].scan_id);
+        }
+
+        if (completed[1]) {
+          setBaseScanId(completed[1].scan_id);
+        }
+      })
+      .catch((e) =>
+        setErr(errorMessage(e))
+      );
+  }, []);
+
+  useEffect(() => {
+    if (
+      !baseScanId ||
+      !currentScanId ||
+      baseScanId === currentScanId
+    ) {
+      setBaseFindings([]);
+      setCurrentFindings([]);
+      return;
+    }
+
+    setBusy(true);
+    setErr('');
+
+    Promise.all([
+      api.scans.findings(baseScanId),
+      api.scans.findings(currentScanId)
+    ])
+      .then(([base, current]) => {
+        setBaseFindings(base.findings);
+        setCurrentFindings(current.findings);
+      })
+      .catch((e) => {
+        setBaseFindings([]);
+        setCurrentFindings([]);
+        setErr(errorMessage(e));
+      })
+      .finally(() => setBusy(false));
+  }, [baseScanId, currentScanId]);
+
+  const baseScan = scans.find(
+    (scan) => scan.scan_id === baseScanId
+  );
+
+  const currentScan = scans.find(
+    (scan) => scan.scan_id === currentScanId
+  );
+
+  const baseMap = new Map(
+    baseFindings.map((finding) => [
+      finding.rule_id,
+      finding
+    ])
+  );
+
+  const currentMap = new Map(
+    currentFindings.map((finding) => [
+      finding.rule_id,
+      finding
+    ])
+  );
+
+  const newFindings = currentFindings.filter(
+    (finding) =>
+      !baseMap.has(finding.rule_id)
+  );
+
+  const resolvedFindings = baseFindings.filter(
+    (finding) =>
+      !currentMap.has(finding.rule_id)
+  );
+
+  const persistentFindings = currentFindings.filter(
+    (finding) =>
+      baseMap.has(finding.rule_id)
+  );
+
+  const riskDelta =
+    (currentScan?.risk_score ?? 0) -
+    (baseScan?.risk_score ?? 0);
+
+  const complianceDelta =
+    (currentScan?.compliance_score ?? 0) -
+    (baseScan?.compliance_score ?? 0);
+
+  const signed = (value: number) =>
+    `${value > 0 ? '+' : ''}${value}`;
+
+  function FindingTable({
+    title,
+    findings,
+    emptyText
+  }: {
+    title: string;
+    findings: Finding[];
+    emptyText: string;
+  }) {
+    return (
+      <div className="panel table-wrap">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">
+              SCAN DIFFERENCE
+            </span>
+            <h2>{title}</h2>
+          </div>
+
+          <Badge tone="neutral">
+            {findings.length}
+          </Badge>
+        </div>
+
+        {findings.length === 0 ? (
+          <Empty title={emptyText} />
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>RULE</th>
+                <th>FINDING</th>
+                <th>SEVERITY</th>
+                <th>STATUS</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {findings.map((finding) => (
+                <tr key={finding.finding_id}>
+                  <td>
+                    <b>{finding.rule_id}</b>
+                  </td>
+
+                  <td>
+                    {finding.title}
+                  </td>
+
+                  <td>
+                    <Badge tone={finding.severity}>
+                      {finding.severity}
+                    </Badge>
+                  </td>
+
+                  <td>
+                    {finding.status}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <PageTitle
+        eyebrow="SECURITY INTELLIGENCE"
+        title="Scan comparison"
+        body="Compare two completed scans to identify new, resolved, and persistent security findings."
+      />
+
+      <div className="toolbar">
+        <select
+          value={baseScanId}
+          onChange={(e) =>
+            setBaseScanId(
+              Number(e.target.value)
+            )
+          }
+        >
+          <option value={0}>
+            Select previous scan
+          </option>
+
+          {scans.map((scan) => (
+            <option
+              key={scan.scan_id}
+              value={scan.scan_id}
+              disabled={
+                scan.scan_id === currentScanId
+              }
+            >
+              Previous: Scan #{scan.scan_number}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={currentScanId}
+          onChange={(e) =>
+            setCurrentScanId(
+              Number(e.target.value)
+            )
+          }
+        >
+          <option value={0}>
+            Select current scan
+          </option>
+
+          {scans.map((scan) => (
+            <option
+              key={scan.scan_id}
+              value={scan.scan_id}
+              disabled={
+                scan.scan_id === baseScanId
+              }
+            >
+              Current: Scan #{scan.scan_number}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {err && (
+        <ErrorBox message={err} />
+      )}
+
+      {!baseScanId || !currentScanId ? (
+        <Empty
+          title="Select two scans to compare."
+          body="Choose an earlier scan and a newer scan from your completed assessments."
+        />
+      ) : baseScanId === currentScanId ? (
+        <ErrorBox
+          message="Select two different scans."
+        />
+      ) : busy ? (
+        <div className="loading">
+          <RefreshCw className="spin" />
+          Comparing scans…
+        </div>
+      ) : (
+        <>
+          <div className="panel">
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">
+                  COMPARISON
+                </span>
+
+                <h2>
+                  Scan #{baseScan?.scan_number}
+                  {' → '}
+                  Scan #{currentScan?.scan_number}
+                </h2>
+              </div>
+
+              <Badge tone="green">
+                Deterministic comparison
+              </Badge>
+            </div>
+
+            <div className="metric-grid">
+              <div className="metric">
+                <small>
+                  RISK CHANGE
+                </small>
+
+                <strong
+                  className={
+                    riskDelta < 0
+                      ? 'green'
+                      : riskDelta > 0
+                        ? 'red'
+                        : ''
+                  }
+                >
+                  {signed(riskDelta)}
+                </strong>
+
+                <span>
+                  {baseScan?.risk_score ?? '—'}
+                  {' → '}
+                  {currentScan?.risk_score ?? '—'}
+                </span>
+              </div>
+
+              <div className="metric">
+                <small>
+                  COMPLIANCE CHANGE
+                </small>
+
+                <strong
+                  className={
+                    complianceDelta > 0
+                      ? 'green'
+                      : complianceDelta < 0
+                        ? 'red'
+                        : ''
+                  }
+                >
+                  {signed(complianceDelta)}
+                </strong>
+
+                <span>
+                  {baseScan?.compliance_score ?? '—'}
+                  {' → '}
+                  {currentScan?.compliance_score ?? '—'}
+                </span>
+              </div>
+
+              <div className="metric">
+                <small>
+                  NEW FINDINGS
+                </small>
+
+                <strong className="red">
+                  {newFindings.length}
+                </strong>
+
+                <span>
+                  Introduced since previous scan
+                </span>
+              </div>
+
+              <div className="metric">
+                <small>
+                  RESOLVED
+                </small>
+
+                <strong className="green">
+                  {resolvedFindings.length}
+                </strong>
+
+                <span>
+                  No longer detected
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <FindingTable
+            title="New findings"
+            findings={newFindings}
+            emptyText="No new findings were introduced."
+          />
+
+          <FindingTable
+            title="Resolved findings"
+            findings={resolvedFindings}
+            emptyText="No findings were resolved between these scans."
+          />
+
+          <FindingTable
+            title="Persistent findings"
+            findings={persistentFindings}
+            emptyText="No findings persisted across both scans."
+          />
+        </>
+      )}
+    </>
+  );
+}
 function cleanAI(text:string){return text.replace(/^#{1,6}\s*/gm,'').replace(/\*\*(.*?)\*\*/g,'$1').trim()}
+type RemediationStep = {
+  title: string;
+  where: string;
+  action: string;
+  commands?: string[];
+  expected?: string;
+  note?: string;
+};
+
+type RemediationGuide = {
+  title: string;
+  caution?: string;
+  steps: RemediationStep[];
+};
+
+const REMEDIATION_GUIDES: Record<string, RemediationGuide> = {
+  'TELNET-001': {
+    title: 'Disable Telnet management access',
+    caution:
+      'Do not remove Telnet until SSH access is confirmed. Otherwise you could lock yourself out of remote management.',
+    steps: [
+      {
+        title: 'Check whether SSH is already available',
+        where: 'Cisco device CLI · privileged EXEC mode',
+        action:
+          'Before disabling Telnet, confirm that the device already has working SSH support.',
+        commands: [
+          'show ip ssh'
+        ],
+        expected:
+          'SSH should be enabled. If SSH is disabled, fix SSH-001 before continuing.'
+      },
+      {
+        title: 'Enter global configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode if necessary, then enter configuration mode.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Open the VTY configuration',
+        where: 'Global configuration mode',
+        action:
+          'Enter the virtual terminal lines used for remote management.',
+        commands: [
+          'line vty 0 4'
+        ],
+        expected:
+          'The prompt should change to (config-line)#.'
+      },
+      {
+        title: 'Allow SSH only',
+        where: 'VTY line configuration',
+        action:
+          'Remove Telnet from the accepted remote management transports.',
+        commands: [
+          'transport input ssh'
+        ],
+        expected:
+          'The VTY lines should now accept SSH instead of Telnet.'
+      },
+      {
+        title: 'Exit and verify',
+        where: 'Privileged EXEC mode',
+        action:
+          'Leave configuration mode and inspect the VTY configuration.',
+        commands: [
+          'end',
+          'show running-config | section line vty'
+        ],
+        expected:
+          'You should see "transport input ssh" and should not see Telnet enabled on the VTY lines.'
+      }
+    ]
+  },
+
+  'SSH-001': {
+    title: 'Enable secure SSH management',
+    caution:
+      'Use organization-approved usernames, secrets, domain names, and key sizes. Do not paste real credentials into NetGuard.',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and open global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Confirm hostname and domain configuration',
+        where: 'Global configuration mode',
+        action:
+          'SSH key generation requires a hostname and domain name. Configure them only if they are not already present.',
+        commands: [
+          'hostname <DEVICE_NAME>',
+          'ip domain-name <YOUR_DOMAIN>'
+        ],
+        note:
+          'Replace placeholders before running these commands. Do not unnecessarily change an existing production hostname.',
+        expected:
+          'The device should now have both a hostname and domain name.'
+      },
+      {
+        title: 'Generate an RSA key',
+        where: 'Global configuration mode',
+        action:
+          'Generate the RSA key pair used by SSH.',
+        commands: [
+          'crypto key generate rsa modulus 2048'
+        ],
+        expected:
+          'The device should report that RSA keys were generated.'
+      },
+      {
+        title: 'Require SSH version 2',
+        where: 'Global configuration mode',
+        action:
+          'Configure the device to use SSH version 2.',
+        commands: [
+          'ip ssh version 2'
+        ],
+        expected:
+          'SSH version 2 should become the configured SSH version.'
+      },
+      {
+        title: 'Configure authentication',
+        where: 'Global configuration mode',
+        action:
+          'If the device does not already use AAA, create an approved local account for SSH authentication.',
+        commands: [
+          'username <ADMIN_USER> privilege 15 secret <STRONG_SECRET>'
+        ],
+        note:
+          'If your organization uses TACACS+, RADIUS, or another AAA system, use that approved authentication method instead.',
+        expected:
+          'An authentication method should now be available for SSH login.'
+      },
+      {
+        title: 'Enable SSH on the VTY lines',
+        where: 'Global configuration mode',
+        action:
+          'Configure VTY lines to authenticate users and accept SSH.',
+        commands: [
+          'line vty 0 4',
+          'login local',
+          'transport input ssh'
+        ],
+        expected:
+          'The VTY configuration should permit authenticated SSH access.'
+      },
+      {
+        title: 'Verify SSH',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and verify the SSH service.',
+        commands: [
+          'end',
+          'show ip ssh',
+          'show running-config | section line vty'
+        ],
+        expected:
+          'SSH should show as enabled and the VTY lines should show "transport input ssh".'
+      }
+    ]
+  },
+
+  'AUTH-001': {
+    title: 'Enable password encryption',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged mode and then global configuration mode.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Enable password encryption',
+        where: 'Global configuration mode',
+        action:
+          'Enable Cisco password encryption for supported plaintext passwords stored in the configuration.',
+        commands: [
+          'service password-encryption'
+        ],
+        expected:
+          'Password encryption should now be enabled.'
+      },
+      {
+        title: 'Verify the configuration',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and confirm that the setting exists.',
+        commands: [
+          'end',
+          'show running-config | include service password-encryption'
+        ],
+        expected:
+          'The output should contain "service password-encryption".'
+      }
+    ]
+  },
+
+  'AUTH-002': {
+    title: 'Enable VTY authentication',
+    caution:
+      'Use your organization’s AAA configuration when available. Local authentication is shown as a straightforward fallback.',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Ensure an authentication source exists',
+        where: 'Global configuration mode',
+        action:
+          'If AAA is not already configured, create an approved local user.',
+        commands: [
+          'username <ADMIN_USER> privilege 15 secret <STRONG_SECRET>'
+        ],
+        note:
+          'Skip this command when the device already uses approved TACACS+, RADIUS, or another AAA configuration.',
+        expected:
+          'The device should have a valid authentication source.'
+      },
+      {
+        title: 'Open VTY configuration',
+        where: 'Global configuration mode',
+        action:
+          'Enter the virtual terminal configuration.',
+        commands: [
+          'line vty 0 4'
+        ],
+        expected:
+          'The prompt should end with (config-line)#.'
+      },
+      {
+        title: 'Require authentication',
+        where: 'VTY line configuration',
+        action:
+          'Require users to authenticate before remote access is granted.',
+        commands: [
+          'login local'
+        ],
+        expected:
+          'VTY sessions should now require authentication.'
+      },
+      {
+        title: 'Verify VTY configuration',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect the VTY lines.',
+        commands: [
+          'end',
+          'show running-config | section line vty'
+        ],
+        expected:
+          'The VTY configuration should contain an approved login method and should no longer explicitly disable authentication.'
+      }
+    ]
+  },
+
+  'AUTH-003': {
+    title: 'Configure an enable secret',
+    caution:
+      'Never use the example placeholder as an actual password.',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Configure the enable secret',
+        where: 'Global configuration mode',
+        action:
+          'Set a strong organization-approved secret for privileged EXEC access.',
+        commands: [
+          'enable secret <STRONG_SECRET>'
+        ],
+        expected:
+          'The enable secret should be stored in the running configuration.'
+      },
+      {
+        title: 'Verify without exposing the secret',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and confirm that an enable secret entry exists.',
+        commands: [
+          'end',
+          'show running-config | include ^enable secret'
+        ],
+        expected:
+          'An "enable secret" configuration line should be present.'
+      }
+    ]
+  },
+
+  'HTTP-001': {
+    title: 'Disable insecure HTTP management',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Disable the HTTP server',
+        where: 'Global configuration mode',
+        action:
+          'Disable unencrypted HTTP management access.',
+        commands: [
+          'no ip http server'
+        ],
+        expected:
+          'The plain HTTP management service should be disabled.'
+      },
+      {
+        title: 'Enable HTTPS only if required',
+        where: 'Global configuration mode',
+        action:
+          'If browser-based management is required by your organization, use HTTPS instead of HTTP.',
+        commands: [
+          'ip http secure-server'
+        ],
+        note:
+          'Skip this step if web management is not required.'
+      },
+      {
+        title: 'Verify management services',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect HTTP-related configuration.',
+        commands: [
+          'end',
+          'show running-config | include ^ip http'
+        ],
+        expected:
+          '"ip http server" should not be present. HTTPS may remain if intentionally enabled.'
+      }
+    ]
+  },
+
+  'LOG-001': {
+    title: 'Enable system logging',
+    steps: [
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Enable logging',
+        where: 'Global configuration mode',
+        action:
+          'Enable Cisco IOS system logging.',
+        commands: [
+          'logging on'
+        ],
+        expected:
+          'System logging should now be enabled.'
+      },
+      {
+        title: 'Verify logging status',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect the current logging state.',
+        commands: [
+          'end',
+          'show logging'
+        ],
+        expected:
+          'The output should show that system logging is enabled.'
+      }
+    ]
+  },
+
+  'LOG-002': {
+    title: 'Configure centralized system logging',
+    caution:
+      'Use the approved syslog server address for your environment.',
+    steps: [
+      {
+        title: 'Identify the approved syslog server',
+        where: 'Network/security operations documentation',
+        action:
+          'Obtain the IP address or hostname of the organization-approved centralized logging server.',
+        expected:
+          'You should have the approved syslog destination before changing the device.'
+      },
+      {
+        title: 'Enter configuration mode',
+        where: 'Cisco device CLI',
+        action:
+          'Enter privileged EXEC mode and global configuration.',
+        commands: [
+          'enable',
+          'configure terminal'
+        ],
+        expected:
+          'The prompt should end with (config)#.'
+      },
+      {
+        title: 'Configure the remote logging destination',
+        where: 'Global configuration mode',
+        action:
+          'Send system logs to the approved centralized syslog server.',
+        commands: [
+          'logging host <SYSLOG_SERVER_IP>'
+        ],
+        note:
+          'Replace <SYSLOG_SERVER_IP> with the approved destination.',
+        expected:
+          'The logging host should be added to the running configuration.'
+      },
+      {
+        title: 'Verify centralized logging',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect the logging configuration.',
+        commands: [
+          'end',
+          'show logging',
+          'show running-config | include ^logging'
+        ],
+        expected:
+          'The approved logging host should appear in the configuration and logging status.'
+      }
+    ]
+  },
+
+  'CDP-001': {
+    title: 'Disable CDP on the affected interface',
+    caution:
+      'Disable CDP only where neighbor discovery is not operationally required.',
+    steps: [
+      {
+        title: 'Identify the affected interface',
+        where: 'NetGuard finding evidence',
+        action:
+          'Use the evidence shown above to determine which interface triggered this finding.',
+        expected:
+          'You should know the exact interface name, such as GigabitEthernet0/1.'
+      },
+      {
+        title: 'Enter interface configuration',
+        where: 'Cisco device CLI',
+        action:
+          'Open global configuration and then the affected interface.',
+        commands: [
+          'enable',
+          'configure terminal',
+          'interface <INTERFACE_NAME>'
+        ],
+        expected:
+          'The prompt should end with (config-if)#.'
+      },
+      {
+        title: 'Disable CDP on the interface',
+        where: 'Interface configuration mode',
+        action:
+          'Disable Cisco Discovery Protocol only on this interface.',
+        commands: [
+          'no cdp enable'
+        ],
+        expected:
+          'CDP should no longer operate on the selected interface.'
+      },
+      {
+        title: 'Verify',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect CDP state.',
+        commands: [
+          'end',
+          'show cdp interface'
+        ],
+        expected:
+          'The affected interface should no longer appear as CDP-enabled.'
+      }
+    ]
+  },
+
+  'INT-001': {
+    title: 'Enable an administratively disabled interface',
+    caution:
+      'Only enable the interface if it is intended to be active. Unused interfaces are often intentionally shut down.',
+    steps: [
+      {
+        title: 'Confirm the interface should be active',
+        where: 'NetGuard evidence and network design',
+        action:
+          'Check the finding evidence and confirm that the interface is actually required for normal network operation.',
+        expected:
+          'Continue only if the interface should be operational.'
+      },
+      {
+        title: 'Open interface configuration',
+        where: 'Cisco device CLI',
+        action:
+          'Enter configuration mode and select the affected interface.',
+        commands: [
+          'enable',
+          'configure terminal',
+          'interface <INTERFACE_NAME>'
+        ],
+        expected:
+          'The prompt should end with (config-if)#.'
+      },
+      {
+        title: 'Enable the interface',
+        where: 'Interface configuration mode',
+        action:
+          'Remove the administrative shutdown state.',
+        commands: [
+          'no shutdown'
+        ],
+        expected:
+          'The interface should transition toward an operational state if the physical/link conditions are valid.'
+      },
+      {
+        title: 'Verify interface state',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and inspect interface status.',
+        commands: [
+          'end',
+          'show ip interface brief'
+        ],
+        expected:
+          'The interface should no longer show an administratively down state.'
+      }
+    ]
+  },
+
+  'INT-002': {
+    title: 'Configure an interface IP address',
+    caution:
+      'Only configure an IP address when the interface is intended to provide Layer 3 connectivity. Do not assign an IP to a Layer 2 switchport without confirming the design.',
+    steps: [
+      {
+        title: 'Confirm Layer 3 requirements',
+        where: 'Network design / addressing plan',
+        action:
+          'Confirm that the affected interface requires Layer 3 connectivity and obtain its approved IP address and subnet mask.',
+        expected:
+          'You should have an approved interface name, IP address, and subnet mask.'
+      },
+      {
+        title: 'Open interface configuration',
+        where: 'Cisco device CLI',
+        action:
+          'Enter global configuration and select the affected interface.',
+        commands: [
+          'enable',
+          'configure terminal',
+          'interface <INTERFACE_NAME>'
+        ],
+        expected:
+          'The prompt should end with (config-if)#.'
+      },
+      {
+        title: 'Configure the approved address',
+        where: 'Interface configuration mode',
+        action:
+          'Assign the approved Layer 3 address.',
+        commands: [
+          'ip address <IP_ADDRESS> <SUBNET_MASK>'
+        ],
+        expected:
+          'The interface should now contain the configured IP address.'
+      },
+      {
+        title: 'Ensure the interface is enabled',
+        where: 'Interface configuration mode',
+        action:
+          'If the interface is supposed to be active, remove the administrative shutdown state.',
+        commands: [
+          'no shutdown'
+        ],
+        expected:
+          'The interface should be allowed to transition to an operational state.'
+      },
+      {
+        title: 'Verify addressing',
+        where: 'Privileged EXEC mode',
+        action:
+          'Exit configuration mode and verify the interface address and status.',
+        commands: [
+          'end',
+          'show ip interface brief'
+        ],
+        expected:
+          'The affected interface should show the approved IP address.'
+      }
+    ]
+  }
+};
 function AIPage() {
   const { scanId } = useParams();
   const nav = useNavigate();
@@ -523,11 +1544,11 @@ function AIPage() {
   const [loadingAI, setLoadingAI] = useState(false);
 
   const [guideOpen, setGuideOpen] = useState(false);
-  const [guideStep, setGuideStep] = useState(1);
+  const [guideStep, setGuideStep] = useState(0);
 
+  const [copiedCommand, setCopiedCommand] = useState('');
   const [err, setErr] = useState('');
 
-  // Load scans
   useEffect(() => {
     api.scans
       .list()
@@ -541,7 +1562,6 @@ function AIPage() {
       .catch((e) => setErr(errorMessage(e)));
   }, []);
 
-  // Load findings for selected scan
   useEffect(() => {
     if (!selected) {
       setFindings([]);
@@ -555,7 +1575,7 @@ function AIPage() {
     setData(undefined);
     setSelectedFinding(0);
     setGuideOpen(false);
-    setGuideStep(1);
+    setGuideStep(0);
     setLoadingFindings(true);
 
     api.scans
@@ -578,7 +1598,6 @@ function AIPage() {
       );
   }, [selected]);
 
-  // Load AI explanation only for selected finding
   useEffect(() => {
     if (!selected || !selectedFinding) {
       setData(undefined);
@@ -588,7 +1607,7 @@ function AIPage() {
     setErr('');
     setData(undefined);
     setGuideOpen(false);
-    setGuideStep(1);
+    setGuideStep(0);
     setLoadingAI(true);
 
     api.scans
@@ -643,20 +1662,56 @@ function AIPage() {
       )
     : '';
 
+  const remediationGuide =
+    data
+      ? REMEDIATION_GUIDES[data.rule_id]
+      : undefined;
+
+  const currentGuideStep =
+    remediationGuide?.steps[guideStep];
+
+  async function copyCommand(
+    command: string
+  ) {
+    try {
+      await navigator.clipboard.writeText(command);
+
+      setCopiedCommand(command);
+
+      setTimeout(() => {
+        setCopiedCommand('');
+      }, 1200);
+    } catch {
+      setErr(
+        'Could not copy the command automatically.'
+      );
+    }
+  }
+
   function openGuide() {
-    setGuideStep(1);
+    setGuideStep(0);
     setGuideOpen(true);
   }
 
-  function nextGuideStep() {
-    setGuideStep((step) =>
-      Math.min(step + 1, 4)
-    );
+  function closeGuide() {
+    setGuideOpen(false);
+    setGuideStep(0);
   }
 
   function previousGuideStep() {
     setGuideStep((step) =>
-      Math.max(step - 1, 1)
+      Math.max(step - 1, 0)
+    );
+  }
+
+  function nextGuideStep() {
+    if (!remediationGuide) return;
+
+    setGuideStep((step) =>
+      Math.min(
+        step + 1,
+        remediationGuide.steps.length - 1
+      )
     );
   }
 
@@ -665,7 +1720,7 @@ function AIPage() {
       <PageTitle
         eyebrow="NETGUARD AI"
         title="Explain the evidence"
-        body="NetGuard detects findings deterministically. AI explains only the finding you choose."
+        body="NetGuard detects findings deterministically. AI explains the issue while the guided runbook provides controlled remediation steps."
       />
 
       <div className="toolbar">
@@ -676,7 +1731,7 @@ function AIPage() {
               Number(e.target.value)
             );
             setGuideOpen(false);
-            setGuideStep(1);
+            setGuideStep(0);
           }}
         >
           <option value={0}>
@@ -706,7 +1761,7 @@ function AIPage() {
               Number(e.target.value)
             );
             setGuideOpen(false);
-            setGuideStep(1);
+            setGuideStep(0);
           }}
         >
           <option value={0}>
@@ -753,7 +1808,7 @@ function AIPage() {
       ) : loadingAI ? (
         <div className="loading">
           <RefreshCw className="spin" />
-          Generating explanation…
+          Loading explanation…
         </div>
       ) : !data ? (
         <Empty
@@ -798,9 +1853,7 @@ function AIPage() {
                 WHY IT MATTERS
               </span>
 
-              <p>
-                {whyItMatters}
-              </p>
+              <p>{whyItMatters}</p>
             </div>
 
             <div className="ai-section">
@@ -808,9 +1861,7 @@ function AIPage() {
                 RECOMMENDED FIX
               </span>
 
-              <p>
-                {recommendedFix}
-              </p>
+              <p>{recommendedFix}</p>
             </div>
 
             <div className="ai-section">
@@ -818,9 +1869,7 @@ function AIPage() {
                 VERIFICATION
               </span>
 
-              <p>
-                {verification}
-              </p>
+              <p>{verification}</p>
             </div>
 
             {data.analysis.evidence && (
@@ -829,195 +1878,226 @@ function AIPage() {
                   EVIDENCE
                 </span>
 
-                <p>
+                <pre>
                   {cleanAI(
                     data.analysis.evidence
                   )}
-                </p>
+                </pre>
               </div>
             )}
 
-            <button
-              className="primary"
-              onClick={openGuide}
-            >
-              Guide Me Through the Fix
-              <ArrowUpRight size={17} />
-            </button>
+            {remediationGuide && (
+              <button
+                className="primary"
+                onClick={openGuide}
+              >
+                Guide Me Through the Fix
+                <ArrowUpRight size={17} />
+              </button>
+            )}
           </article>
 
-          {/* GUIDED REMEDIATION */}
-          {guideOpen && (
-            <article className="panel ai-card">
+          {/* DETERMINISTIC REMEDIATION RUNBOOK */}
+          {guideOpen &&
+            remediationGuide &&
+            currentGuideStep && (
+              <article className="panel ai-card">
 
-              <div className="section-heading">
-                <div>
-                  <span className="eyebrow">
-                    GUIDED REMEDIATION
-                  </span>
+                <div className="section-heading">
+                  <div>
+                    <span className="eyebrow">
+                      GUIDED REMEDIATION
+                    </span>
 
-                  <h2>
-                    Step {guideStep} of 4
-                  </h2>
+                    <h2>
+                      {remediationGuide.title}
+                    </h2>
+                  </div>
+
+                  <Badge tone="green">
+                    Deterministic runbook
+                  </Badge>
                 </div>
 
-                <Badge tone="neutral">
-                  {data.rule_id}
-                </Badge>
-              </div>
+                <div className="metadata">
+                  <span>
+                    RULE
+                    <strong>
+                      {data.rule_id}
+                    </strong>
+                  </span>
 
-              {guideStep === 1 && (
-                <>
-                  <div className="ai-section">
-                    <span className="eyebrow">
-                      STEP 1 · REVIEW THE ISSUE
+                  <span>
+                    STEP
+                    <strong>
+                      {guideStep + 1} /{' '}
+                      {remediationGuide.steps.length}
+                    </strong>
+                  </span>
+
+                  <span>
+                    SEVERITY
+                    <strong>
+                      {data.analysis.severity}
+                    </strong>
+                  </span>
+                </div>
+
+                {remediationGuide.caution && (
+                  <div className="error">
+                    <AlertTriangle size={18} />
+
+                    <span>
+                      {remediationGuide.caution}
                     </span>
-
-                    <h3>
-                      Understand what NetGuard detected
-                    </h3>
-
-                    <p>
-                      {data.analysis.what_is_wrong}
-                    </p>
                   </div>
+                )}
 
-                  {data.analysis.evidence && (
+                {guideStep === 0 &&
+                  selectedFindingData?.remediation && (
                     <div className="ai-section">
                       <span className="eyebrow">
-                        EVIDENCE
-                      </span>
-
-                      <pre>
-                        {cleanAI(
-                          data.analysis.evidence
-                        )}
-                      </pre>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {guideStep === 2 && (
-                <>
-                  <div className="ai-section">
-                    <span className="eyebrow">
-                      STEP 2 · APPLY THE FIX
-                    </span>
-
-                    <h3>
-                      Recommended remediation
-                    </h3>
-
-                    <p>
-                      {recommendedFix}
-                    </p>
-                  </div>
-
-                  {selectedFindingData?.remediation && (
-                    <div className="ai-section">
-                      <span className="eyebrow">
-                        DETERMINISTIC GUIDANCE
+                        RULE REMEDIATION
                       </span>
 
                       <p>
-                        {selectedFindingData.remediation}
+                        {
+                          selectedFindingData.remediation
+                        }
                       </p>
                     </div>
                   )}
-                </>
-              )}
 
-              {guideStep === 3 && (
                 <div className="ai-section">
                   <span className="eyebrow">
-                    STEP 3 · VERIFY
+                    STEP {guideStep + 1}
                   </span>
 
-                  <h3>
-                    Confirm the issue is resolved
-                  </h3>
+                  <h2>
+                    {currentGuideStep.title}
+                  </h2>
+                </div>
+
+                <div className="ai-section">
+                  <span className="eyebrow">
+                    WHERE
+                  </span>
 
                   <p>
-                    {verification}
-                  </p>
-
-                  <p className="muted">
-                    NetGuard does not assume that a
-                    remediation has succeeded. The
-                    configuration should be checked
-                    again after the proposed change.
+                    {currentGuideStep.where}
                   </p>
                 </div>
-              )}
 
-              {guideStep === 4 && (
-                <>
+                <div className="ai-section">
+                  <span className="eyebrow">
+                    WHAT TO DO
+                  </span>
+
+                  <p>
+                    {currentGuideStep.action}
+                  </p>
+                </div>
+
+                {currentGuideStep.commands &&
+                  currentGuideStep.commands.length > 0 && (
+                    <div className="ai-section">
+                      <span className="eyebrow">
+                        COMMANDS
+                      </span>
+
+                      {currentGuideStep.commands.map(
+                        (command, index) => (
+                          <div
+                            key={`${command}-${index}`}
+                          >
+                            <pre>
+                              {command}
+                            </pre>
+
+                            <button
+                              className="secondary"
+                              onClick={() =>
+                                copyCommand(command)
+                              }
+                            >
+                              {copiedCommand === command
+                                ? 'Copied ✓'
+                                : 'Copy command'}
+                            </button>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
+
+                {currentGuideStep.note && (
                   <div className="ai-section">
                     <span className="eyebrow">
-                      STEP 4 · TEST SAFELY
+                      IMPORTANT
                     </span>
 
-                    <h3>
-                      Validate before deployment
-                    </h3>
-
                     <p>
-                      Test the proposed configuration
-                      in NetGuard's Configuration
-                      Simulator before applying it to
-                      the real device.
+                      {currentGuideStep.note}
                     </p>
                   </div>
+                )}
 
-                  <button
-                    className="primary"
-                    onClick={() =>
-                      nav('/simulator')
-                    }
-                  >
-                    Open Configuration Simulator
-                    <FlaskConical size={17} />
-                  </button>
-                </>
-              )}
+                {currentGuideStep.expected && (
+                  <div className="ai-section">
+                    <span className="eyebrow">
+                      EXPECTED RESULT
+                    </span>
 
-              <div className="modal-actions">
+                    <p>
+                      {currentGuideStep.expected}
+                    </p>
+                  </div>
+                )}
 
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    setGuideOpen(false);
-                    setGuideStep(1);
-                  }}
-                >
-                  Close
-                </button>
+                <div className="modal-actions">
 
-                {guideStep > 1 && (
                   <button
                     className="secondary"
-                    onClick={
-                      previousGuideStep
-                    }
+                    onClick={closeGuide}
                   >
-                    Back
+                    Close Guide
                   </button>
-                )}
 
-                {guideStep < 4 && (
-                  <button
-                    className="primary"
-                    onClick={nextGuideStep}
-                  >
-                    Mark Complete & Next
-                    <ArrowUpRight size={16} />
-                  </button>
-                )}
-              </div>
+                  {guideStep > 0 && (
+                    <button
+                      className="secondary"
+                      onClick={
+                        previousGuideStep
+                      }
+                    >
+                      ← Previous
+                    </button>
+                  )}
 
-            </article>
-          )}
+                  {guideStep <
+                  remediationGuide.steps.length - 1 ? (
+                    <button
+                      className="primary"
+                      onClick={nextGuideStep}
+                    >
+                      Mark Complete & Next
+                      <ArrowUpRight size={16} />
+                    </button>
+                  ) : (
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        nav('/simulator')
+                      }
+                    >
+                      Test in Configuration Simulator
+                      <FlaskConical size={17} />
+                    </button>
+                  )}
+                </div>
+
+              </article>
+            )}
 
         </div>
       )}
@@ -1551,5 +2631,8 @@ function FunctionalSettings({user,onLogout,theme,setTheme}:{user:User;onLogout:(
 const helpTopics=[['What is NetGuard?','NetGuard is an evidence-led configuration security console. It uses the backend compliance engine as the source of truth for vendor detection, findings, scores, remediation, and reports.'],['How the workflow works','Upload configuration → Vendor detection → Compliance scan → Findings → AI explanation → Report. Each step is backed by the authenticated backend and uses your real configuration data.'],['Severity, risk, and compliance','High, Medium, and Low describe finding severity returned by the compliance engine. Risk score represents exposure according to the engine; compliance score represents the measured compliance posture. Neither is generated in the frontend.'],['Using Findings and status updates','Select a scan in Findings, filter by severity or status, and expand a finding to review what is wrong, evidence, framework, control, and remediation. Change status to Open, In Progress, or Resolved; the update is saved through the backend.'],['Configuration Simulator','Choose an uploaded configuration as the baseline, paste a proposed configuration, and run a what-if analysis. The original stored configuration is never modified.'],['AI providers','None skips explanation generation. Local Llama uses the configured local provider. NVIDIA NIM uses the configured NVIDIA provider. AI explains findings NetGuard has already detected; it does not create or change findings or scores.'],['Common problems','Use a supported file extension, keep files under 5 MB, and ensure the backend is running at the configured API URL. A session-expired message means you should sign in again.'],['Upload limitations and privacy','Only .txt, .cfg, and .conf files up to 5 MB are accepted. Uploaded configurations are processed by the authenticated backend for your account; avoid uploading unrelated secrets or files.']];
 function FunctionalHelp(){const [query,setQuery]=useState('');const [open,setOpen]=useState<number|null>(null);const topics=helpTopics.filter(([title,body])=>(title+' '+body).toLowerCase().includes(query.toLowerCase()));return <><PageTitle eyebrow="SUPPORT CENTRE" title="Help & Support" body="Understand the NetGuard workflow, outputs, and safe review practices."/><div className="help-search"><Search size={17}/><input aria-label="Search help" placeholder="Search the NetGuard help centre…" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="help-grid">{topics.map(([title,body],i)=><article className={`help-card ${open===i?'expanded':''}`} key={title}><button onClick={()=>setOpen(open===i?null:i)} aria-expanded={open===i}><span>{title}</span><ChevronDown size={16}/></button>{open===i&&<p>{body}</p>}</article>)}</div>{!topics.length&&<Empty title="No help topics match your search." body="Try a different term such as upload, score, AI, or simulator."/>}</>}
 function FunctionalProfile({user,onLogout}:{user:User;onLogout:()=>Promise<void>}){const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [passwordOpen,setPasswordOpen]=useState(false);const [passwordBusy,setPasswordBusy]=useState(false);const [passwordSuccess,setPasswordSuccess]=useState('');const [passwordError,setPasswordError]=useState('');const [values,setValues]=useState({current_password:'',new_password:'',confirm_password:''});const [visible,setVisible]=useState({current:false,new:false,confirm:false});async function all(){setBusy(true);setErr('');try{await api.auth.logoutAll();await onLogout()}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}function closePassword(){if(passwordBusy)return;setPasswordOpen(false);setPasswordError('');setPasswordSuccess('');setValues({current_password:'',new_password:'',confirm_password:''})}async function submitPassword(e:React.FormEvent){e.preventDefault();setPasswordError('');setPasswordSuccess('');if(!values.current_password||!values.new_password||!values.confirm_password){setPasswordError('All password fields are required.');return}if(values.new_password.length<8){setPasswordError('New password must be at least 8 characters.');return}if(values.new_password!==values.confirm_password){setPasswordError('New password and confirmation must match.');return}setPasswordBusy(true);try{await api.auth.changePassword({current_password:values.current_password,new_password:values.new_password});setValues({current_password:'',new_password:'',confirm_password:''});setPasswordSuccess('Password changed successfully.');setTimeout(()=>{setPasswordOpen(false);setPasswordSuccess('')},1600)}catch(e){setPasswordError(errorMessage(e))}finally{setPasswordBusy(false)}}const field=(key:'current_password'|'new_password'|'confirm_password',label:string,showKey:'current'|'new'|'confirm')=><label>{label}<span className="password-field"><input type={visible[showKey]?'text':'password'} value={values[key]} onChange={e=>setValues({...values,[key]:e.target.value})} autoComplete={key==='current_password'?'current-password':'new-password'} disabled={passwordBusy}/><button type="button" aria-label={visible[showKey]?`Hide ${label}`:`Show ${label}`} onClick={()=>setVisible({...visible,[showKey]:!visible[showKey]})}>{visible[showKey]?<EyeOff size={16}/>:<Eye size={16}/>}</button></span></label>;return <><PageTitle eyebrow="OPERATOR PROFILE" title="Profile" body="Your authenticated NetGuard account and session controls."/><div className="panel profile-hero"><div className="profile-header"><div className="profile-icon"><UserCircle size={52}/></div><div><span className="eyebrow">NETGUARD OPERATOR</span><h2>{user.full_name}</h2><p>{user.email}</p></div></div><Badge tone="green">Authenticated</Badge></div><div className="panel"><div className="section-heading"><div><span className="eyebrow">ACCOUNT DETAILS</span><h2>Identity and access</h2></div></div><div className="metadata"><span>FULL NAME<strong>{user.full_name}</strong></span><span>EMAIL ADDRESS<strong>{user.email}</strong></span><span>OPERATOR ID<strong>{user.id}</strong></span><span>AUTHENTICATION<strong>Session active</strong></span></div><div className="profile-actions"><NavLink className="secondary" to="/settings"><Settings size={16}/>Open settings</NavLink><button className="secondary" onClick={()=>{setPasswordOpen(true);setPasswordError('');setPasswordSuccess('')}}>Change password</button><button className="secondary" disabled={busy} onClick={all}>{busy?'Signing out…':'Log out all sessions'}</button></div>{passwordOpen&&<div className="password-panel"><div className="section-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div><button className="icon-btn" onClick={closePassword} aria-label="Close password form">×</button></div><form className="password-form" onSubmit={submitPassword}>{field('current_password','Current password','current')}{field('new_password','New password','new')}{field('confirm_password','Confirm new password','confirm')}{passwordError&&<ErrorBox message={passwordError}/>} {passwordSuccess&&<div className="success-line"><CheckCircle2 size={16}/>{passwordSuccess}</div>}<div className="profile-actions"><button type="button" className="secondary" onClick={closePassword} disabled={passwordBusy}>Cancel</button><button type="submit" className="primary" disabled={passwordBusy}>{passwordBusy?'Changing password…':'Change password'}</button></div></form></div>}{err&&<ErrorBox message={err}/>}</div></>}
-function App(){const [theme,setTheme]=useState<Theme>((localStorage.getItem("netguard_theme") as Theme)||"dark");const [user,setUser]=useState<any>();const [checking,setChecking]=useState(true);const nav=useNavigate();useEffect(()=>{applyTheme(theme);const media=window.matchMedia('(prefers-color-scheme: light)');const listener=()=>{if(theme==='system')applyTheme('system')};media.addEventListener('change',listener);return()=>media.removeEventListener('change',listener)},[theme]);useEffect(()=>{api.auth.me().then(setUser).catch(()=>setUser(null)).finally(()=>setChecking(false))},[]);if(checking)return <div className="loading full-page"><RefreshCw className="spin"/>Checking secure session…</div>;if(!user)return <Routes><Route path="/login" element={<Auth mode="login" onAuthenticated={setUser}/>}/><Route path="/register" element={<Auth mode="register"/>}/><Route path="*" element={<Navigate to="/login"/>}/></Routes>;const logout=async()=>{await api.auth.logout();setUser(null);nav('/login')};return <Routes><Route path="*" element={<Shell user={user} onLogout={logout}><Routes><Route path="/" element={<Navigate to="/dashboard"/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/upload" element={<UploadPage/>}/><Route path="/findings" element={<FindingsPage/>}/><Route path="/reports" element={<ReportsPage/>}/><Route path="/history" element={<HistoryPage/>}/><Route path="/simulator" element={<SimulatorPage/>}/><Route path="/ai" element={<AIPage/>}/><Route path="/scans/:scanId" element={<ScanPage/>}/><Route path="/scans/:scanId/report" element={<ReportPage/>}/><Route path="/scans/:scanId/ai" element={<AIPage/>}/><Route path="/settings" element={<FunctionalSettings user={user} onLogout={logout} theme={theme} setTheme={setTheme}/>}/><Route path="/help" element={<FunctionalHelp/>}/><Route path="/profile" element={<FunctionalProfile user={user} onLogout={logout}/>}/><Route path="*" element={<Navigate to="/dashboard"/>}/></Routes></Shell>}/></Routes>}
+function App(){const [theme,setTheme]=useState<Theme>((localStorage.getItem("netguard_theme") as Theme)||"dark");const [user,setUser]=useState<any>();const [checking,setChecking]=useState(true);const nav=useNavigate();useEffect(()=>{applyTheme(theme);const media=window.matchMedia('(prefers-color-scheme: light)');const listener=()=>{if(theme==='system')applyTheme('system')};media.addEventListener('change',listener);return()=>media.removeEventListener('change',listener)},[theme]);useEffect(()=>{api.auth.me().then(setUser).catch(()=>setUser(null)).finally(()=>setChecking(false))},[]);if(checking)return <div className="loading full-page"><RefreshCw className="spin"/>Checking secure session…</div>;if(!user)return <Routes><Route path="/login" element={<Auth mode="login" onAuthenticated={setUser}/>}/><Route path="/register" element={<Auth mode="register"/>}/><Route path="*" element={<Navigate to="/login"/>}/></Routes>;const logout=async()=>{await api.auth.logout();setUser(null);nav('/login')};return <Routes><Route path="*" element={<Shell user={user} onLogout={logout}><Routes><Route path="/" element={<Navigate to="/dashboard"/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/upload" element={<UploadPage/>}/><Route path="/findings" element={<FindingsPage/>}/><Route path="/reports" element={<ReportsPage/>}/><Route path="/history" element={<HistoryPage/>}/><Route path="/simulator" element={<SimulatorPage/>}/><Route
+  path="/compare"
+  element={<ScanComparisonPage/>}
+/><Route path="/ai" element={<AIPage/>}/><Route path="/scans/:scanId" element={<ScanPage/>}/><Route path="/scans/:scanId/report" element={<ReportPage/>}/><Route path="/scans/:scanId/ai" element={<AIPage/>}/><Route path="/settings" element={<FunctionalSettings user={user} onLogout={logout} theme={theme} setTheme={setTheme}/>}/><Route path="/help" element={<FunctionalHelp/>}/><Route path="/profile" element={<FunctionalProfile user={user} onLogout={logout}/>}/><Route path="*" element={<Navigate to="/dashboard"/>}/></Routes></Shell>}/></Routes>}
 export default function Root(){return <BrowserRouter><App/></BrowserRouter>}
