@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -38,6 +38,13 @@ class Configuration(Base):
     file_size: Mapped[int] = mapped_column(
         Integer,
         nullable=False
+    )
+
+    # Persist configuration text in the database so scans remain available
+    # across ephemeral application filesystem restarts/deployments.
+    config_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
     )
 
     detected_vendor: Mapped[str | None] = mapped_column(
