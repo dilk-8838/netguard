@@ -25,6 +25,21 @@ export interface AIResult {
     };
   }[];
 }
+export interface FindingAIResult {
+  scan_id: number;
+  scan_number: number;
+  finding_id: number;
+  rule_id: string;
+  ai_mode: AIMode;
+  analysis: {
+    title: string;
+    severity: string;
+    what_is_wrong: string;
+    ai_explanation: string;
+    evidence?: string;
+    remediation?: string;
+  };
+}
 export interface Simulation { configuration_id:number; vendor:string; vendor_confidence:number; baseline:Record<string,number>; simulated:Record<string,number>; score_changes:Record<string,number>; findings:{resolved:MiniFinding[];new:MiniFinding[];unchanged:MiniFinding[]}; configuration_diff:{changed:boolean;added_lines:string[];removed_lines:string[];unified_diff:string[]}; simulated_findings:Finding[] }
 export interface MiniFinding {rule_id:string;title:string;severity:string}
 const BASE=import.meta.env.VITE_API_BASE_URL||'http://127.0.0.1:8000';
@@ -67,7 +82,10 @@ export const api={
   {
     method:'POST'
   }
-),get:(id:number)=>request<Scan>(`/api/scans/${id}`),findings:(id:number)=>request<{scan_id:number;total_findings:number;findings:Finding[]}>(`/api/scans/${id}/findings`),report:(id:number)=>request<Report>(`/api/scans/${id}/report`),ai:(id:number)=>request<AIResult>(`/api/scans/${id}/ai`),updateFinding:(scan:number,finding:number,status:FindingStatus)=>request(`/api/scans/${scan}/findings/${finding}?status=${encodeURIComponent(status)}`,{method:'PATCH'})},
+),get:(id:number)=>request<Scan>(`/api/scans/${id}`),findings:(id:number)=>request<{scan_id:number;total_findings:number;findings:Finding[]}>(`/api/scans/${id}/findings`),report:(id:number)=>request<Report>(`/api/scans/${id}/report`),ai:(id:number)=>request<AIResult>(`/api/scans/${id}/ai`),findingAI:(scan:number,finding:number)=>
+  request<FindingAIResult>(
+    `/api/scans/${scan}/findings/${finding}/ai`
+  ),updateFinding:(scan:number,finding:number,status:FindingStatus)=>request(`/api/scans/${scan}/findings/${finding}?status=${encodeURIComponent(status)}`,{method:'PATCH'})},
  simulator:{run:(id:number,simulated_config:string)=>request<Simulation>(`/api/simulator/${id}`,{method:'POST',body:JSON.stringify({simulated_config})})}
 };
 export function errorMessage(e:unknown){return e instanceof Error?e.message:'Something went wrong. Please try again.'}

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {BrowserRouter,useNavigate,useLocation,useParams,Routes,Route,NavLink,Navigate} from 'react-router-dom';
 import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff} from 'lucide-react';
-import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,Scan,AIResult,Simulation,errorMessage,type User} from './lib/api';
+import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,Scan,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
 import './styles.css';
 
 const fmt=(v?:string|number)=>v===undefined||v===null?'—':typeof v==='number'?v.toLocaleString():new Date(v).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
@@ -513,8 +513,15 @@ function AIPage() {
   const [selected, setSelected] = useState<number>(
     Number(scanId) || 0
   );
-  const [data, setData] = useState<AIResult>();
+
+  const [findings, setFindings] = useState<Finding[]>([]);
+  const [selectedFinding, setSelectedFinding] = useState<number>(0);
+
+  const [data, setData] = useState<FindingAIResult>();
+  const [loadingFindings, setLoadingFindings] = useState(false);
+  const [loadingAI, setLoadingAI] = useState(false);
   const [err, setErr] = useState('');
+  const [guideOpen, setGuideOpen] = useState(false);
 
   useEffect(() => {
     api.scans
@@ -531,27 +538,63 @@ function AIPage() {
 
   useEffect(() => {
     if (!selected) {
+      setFindings([]);
+      setSelectedFinding(0);
       setData(undefined);
       return;
     }
 
     setErr('');
+    setData(undefined);
+    setSelectedFinding(0);
+    setLoadingFindings(true);
 
     api.scans
-      .ai(selected)
+      .findings(selected)
+      .then((result) => {
+        setFindings(result.findings);
+
+        if (result.findings[0]) {
+          setSelectedFinding(result.findings[0].finding_id);
+        }
+      })
+      .catch((e) => {
+        setFindings([]);
+        setErr(errorMessage(e));
+      })
+      .finally(() => setLoadingFindings(false));
+  }, [selected]);
+
+  useEffect(() => {
+    if (!selected || !selectedFinding) {
+      setData(undefined);
+      return;
+    }
+
+    setErr('');
+    setData(undefined);
+    setLoadingAI(true);
+
+    api.scans
+      .findingAI(selected, selectedFinding)
       .then(setData)
       .catch((e) => {
         setData(undefined);
         setErr(errorMessage(e));
-      });
-  }, [selected]);
+      })
+      .finally(() => setLoadingAI(false));
+  }, [selected, selectedFinding]);
+
+  const selectedScan = scans.find(
+    (scan) => scan.scan_id === selected
+  );
 
   return (
     <>
       <PageTitle
         eyebrow="NETGUARD AI"
         title="Explain the evidence"
-        body="NetGuard detected each finding. AI adds context to help your team understand and remediate it."
+        body="NetGuard detects findings deterministically. AI explains only the finding you choose."
       />
 
       <div className="toolbar">
@@ -571,9 +614,32 @@ function AIPage() {
           ))}
         </select>
 
-        {data && (
+        <select
+          value={selectedFinding}
+          disabled={!selected || loadingFindings || findings.length === 0}
+          onChange={(e) =>
+            setSelectedFinding(Number(e.target.value))
+          }
+        >
+          <option value={0}>
+            {loadingFindings
+              ? 'Loading findings...'
+              : 'Select a finding'}
+          </option>
+
+          {findings.map((finding) => (
+            <option
+              key={finding.finding_id}
+              value={finding.finding_id}
+            >
+              {finding.rule_id} · {finding.title}
+            </option>
+          ))}
+        </select>
+
+        {selectedScan && (
           <Badge tone="green">
-            Provider: {data.ai_mode}
+            Provider: {selectedScan.ai_mode}
           </Badge>
         )}
       </div>
@@ -582,106 +648,106 @@ function AIPage() {
 
       {!selected ? (
         <Empty title="Select a scan to view explanations." />
-      ) : !data ? (
+      ) : loadingFindings ? (
         <div className="loading">
           <RefreshCw className="spin" />
-          Loading AI explanations…
+          Loading findings…
         </div>
-      ) : data.analysis.length === 0 ? (
+      ) : findings.length === 0 ? (
         <Empty title="No findings are available for this scan." />
+      ) : loadingAI ? (
+        <div className="loading">
+          <RefreshCw className="spin" />
+          Generating explanation…
+        </div>
+      ) : !data ? (
+        <Empty title="Select a finding to generate an explanation." />
       ) : (
         <div className="ai-list">
-          {data.analysis.map((item) => (
-            <article
-              className="panel ai-card"
-              key={item.finding_id}
-            >
-              <div>
-                <Badge tone="neutral">
-                  {item.rule_id}
-                </Badge>
-
-                <span className="eyebrow">
-                  NETGUARD DETECTED THIS FINDING
-                </span>
-              </div>
-
-              <h2>{item.analysis.title}</h2>
-
+          <article className="panel ai-card">
+            <div>
               <Badge tone="neutral">
-                {item.analysis.severity}
+                {data.rule_id}
               </Badge>
 
-              <div className="ai-section">
-                <span className="eyebrow">
-                  WHAT IS WRONG
-                </span>
+              <span className="eyebrow">
+                NETGUARD DETECTED THIS FINDING
+              </span>
+            </div>
 
-                <p>
-                  {item.analysis.what_is_wrong}
-                </p>
-              </div>
+            <h2>{data.analysis.title}</h2>
 
-              <div className="ai-section">
-                <span className="eyebrow">
-                  WHY IT MATTERS
-                </span>
+            <Badge tone="neutral">
+              {data.analysis.severity}
+            </Badge>
 
-                <p>
-                  {cleanAI(extractAISection(
-                    item.analysis.ai_explanation,
+            <div className="ai-section">
+              <span className="eyebrow">
+                WHAT IS WRONG
+              </span>
+
+              <p>
+                {data.analysis.what_is_wrong}
+              </p>
+            </div>
+
+            <div className="ai-section">
+              <span className="eyebrow">
+                WHY IT MATTERS
+              </span>
+
+              <p>
+                {cleanAI(
+                  extractAISection(
+                    data.analysis.ai_explanation,
                     'WHY IT MATTERS'
-                  ))}
-                </p>
-              </div>
+                  )
+                )}
+              </p>
+            </div>
 
-              <div className="ai-section">
-                <span className="eyebrow">
-                  HOW TO FIX
-                </span>
+            <div className="ai-section">
+              <span className="eyebrow">
+                RECOMMENDED FIX
+              </span>
 
-                <p>
-                  {cleanAI(extractAISection(
-                    item.analysis.ai_explanation,
+              <p>
+                {cleanAI(
+                  extractAISection(
+                    data.analysis.ai_explanation,
                     'HOW TO FIX'
-                  ))}
-                </p>
-              </div>
+                  )
+                )}
+              </p>
+            </div>
 
+            <div className="ai-section">
+              <span className="eyebrow">
+                VERIFICATION
+              </span>
+
+              <p>
+                {cleanAI(
+                  extractAISection(
+                    data.analysis.ai_explanation,
+                    'VERIFICATION'
+                  )
+                )}
+              </p>
+            </div>
+
+            {data.analysis.evidence && (
               <div className="ai-section">
                 <span className="eyebrow">
-                  VERIFICATION
+                  EVIDENCE
                 </span>
 
                 <p>
-                  {cleanAI(extractAISection(
-                    item.analysis.ai_explanation,
-                    'VERIFICATION'
-                  ))}
+                  {cleanAI(data.analysis.evidence)}
                 </p>
               </div>
-
-              {item.analysis.evidence && (
-                <div className="ai-section">
-                  <span className="eyebrow">
-                    EVIDENCE
-                  </span>
-
-                  <p>{cleanAI(item.analysis.evidence)}</p>
-                </div>
-              )}
-
-              {item.analysis.remediation && (
-                <div className="ai-section">
-                  <span className="eyebrow">
-                    REMEDIATION
-                  </span>
-
-                  <p>{cleanAI(item.analysis.remediation)}</p>
-                </div>
-              )}
-            </article>
-          ))}
+            )}
+          </article>
         </div>
       )}
     </>
@@ -694,6 +760,7 @@ function FindingsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
   const [err, setErr] = useState('');
+
 
   useEffect(() => {
     api.scans.list()
