@@ -3,7 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Minus, Scale } from 'lucide-react';
 import { api } from '../../api/client';
 import type { FindingRecord, ScanRecord } from '../../api/types';
 import { compareFindings, comparableDevice, findingKey, numericScanNumber } from '../historyContext';
-import { displayValue, EmptyState, ErrorState, LoadingState, PageHeader, Panel, SeverityBadge } from '../../components/ui';
+import { displayValue, EmptyState, ErrorState, LoadingState, PageHeader, Panel, SeverityBadge, withMinDelay } from '../../components/ui';
 
 function numericScore(value: unknown): number | null {
   const parsed = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : Number.NaN;
@@ -40,7 +40,7 @@ export function ComparisonPage() {
     if (!previous || !current || previousId === currentId) return () => { active = false; };
     if (!comparableDevice(previous, current)) { setPreviousFindings([]); setCurrentFindings([]); return () => { active = false; }; }
     setComparisonLoading(true);
-    Promise.all([api.getFindings(previousId), api.getFindings(currentId)]).then(([before, after]) => {
+    withMinDelay(Promise.all([api.getFindings(previousId), api.getFindings(currentId)]), 700).then(([before, after]) => {
       if (active) { setPreviousFindings(Array.isArray(before) ? before : []); setCurrentFindings(Array.isArray(after) ? after : []); }
     }).catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'Comparable findings could not be loaded.'); })
       .finally(() => { if (active) setComparisonLoading(false); });
