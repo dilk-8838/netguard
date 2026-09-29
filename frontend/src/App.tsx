@@ -452,7 +452,7 @@ function Findings({
 
       {items.map((f) => (
         <article
-          className="finding"
+          className={`finding severity-${f.severity.toLowerCase()}`}
           key={f.finding_id}
         >
           <div
@@ -588,9 +588,12 @@ function ScanPage() {
       {err && <ErrorBox message={err} />}
 
       {!scan ? (
-        <div className="loading">
+        <div className="loading operation-loading">
           <RefreshCw className="spin" />
-          Loading scan…
+          <div>
+            <b>Loading verified scan results</b>
+            <span>Preparing scores, evidence, and deterministic findings…</span>
+          </div>
         </div>
       ) : (
         <>
@@ -609,7 +612,7 @@ function ScanPage() {
             }
           />
 
-          <div className="metric-grid result-metrics">
+          <div className="metric-grid result-metrics scan-result-metrics">
             <div className="metric">
               <small>RISK SCORE</small>
               <strong className="red">
@@ -672,12 +675,12 @@ function ScanPage() {
 function HistoryPage(){
   const nav = useNavigate();
   const [scans,setScans]=useState<Scan[]>([]);const [err,setErr]=useState('');useEffect(()=>{api.scans.list().then(setScans).catch(e=>setErr(errorMessage(e)))},[]);return <><PageTitle eyebrow="AUDIT TRAIL" title="Scan history" body="Every completed and in-progress assessment in newest-first order."/>{err&&<ErrorBox message={err}/>}<div className="panel table-wrap"><table><thead><tr><th>SCAN</th><th>CONFIGURATION</th><th>STATUS</th><th>SCORES</th><th>FINDINGS</th><th>COMPLETED</th></tr></thead><tbody>{scans.map(s=><tr key={s.scan_id} onClick={()=>nav(`/scans/${s.scan_id}`)}><td><b>#{s.scan_number}</b><small>{s.ai_mode}</small></td><td>{s.configuration?.vendor||'—'}<small>ID {s.configuration?.configuration_id||'—'}</small></td><td><Badge tone={s.status==='Completed'?'green':s.status==='Failed'?'high':'yellow'}>{s.status}</Badge></td><td>{s.risk_score??'—'} / {s.compliance_score??'—'}<small>Risk / Compliance</small></td><td>{s.total_findings??0}<small>{s.high_findings??0} high</small></td><td>{fmt(s.completed_at)}</td></tr>)}</tbody></table>{!scans.length&&<Empty title="No security scans have been completed yet." body="Upload a configuration to create your first scan."/>}</div></>}
-function ReportPage(){const {scanId}=useParams();const [report,setReport]=useState<Report>();const [err,setErr]=useState('');useEffect(()=>{api.scans.report(Number(scanId)).then(setReport).catch(e=>setErr(errorMessage(e)))},[scanId]);if(!report)return <>{err&&<ErrorBox message={err}/>}<div className="loading"><RefreshCw className="spin"/>Generating report…</div></>;return <><PageTitle eyebrow="EXECUTIVE REPORT" title={`Scan #${report.report.scan_number} report`} body={`${report.configuration?.filename||'Configuration'} · generated ${fmt(report.report.generated_at)}`} action={<button className="secondary" onClick={()=>window.print()}><Download size={16}/>Print / save PDF</button>}/><div className="report-head panel"><div><Badge tone="green">{report.report.status}</Badge><h2>{report.configuration?.vendor||'Unknown vendor'}</h2><p>{report.report.ai_mode} explanation layer · Source of truth: deterministic engine</p></div><div className="score-row"><Score label="Risk" value={report.scores.risk_score} accent="#ef6a5b"/><Score label="Compliance" value={report.scores.compliance_score} accent="#63d8a4"/></div></div><div className="metric-grid"><div className="metric"><small>TOTAL FINDINGS</small><strong>{report.summary.total_findings}</strong></div><div className="metric"><small>HIGH</small><strong className="red">{report.summary.high_findings}</strong></div><div className="metric"><small>MEDIUM</small><strong>{report.summary.medium_findings}</strong></div><div className="metric"><small>LOW</small><strong className="green">{report.summary.low_findings}</strong></div></div><div className="section-heading"><h2>Finding register</h2></div><Findings
+function ReportPage(){const {scanId}=useParams();const [report,setReport]=useState<Report>();const [err,setErr]=useState('');useEffect(()=>{api.scans.report(Number(scanId)).then(setReport).catch(e=>setErr(errorMessage(e)))},[scanId]);if(!report)return <>{err&&<ErrorBox message={err}/>}<div className="loading operation-loading"><RefreshCw className="spin"/><div><b>Preparing report</b><span>Assembling verified scores, severity summaries, and evidence…</span></div></div></>;return <><PageTitle eyebrow="EXECUTIVE REPORT" title={`Scan #${report.report.scan_number} report`} body={`${report.configuration?.filename||'Configuration'} · generated ${fmt(report.report.generated_at)}`} action={<button className="secondary" onClick={()=>window.print()}><Download size={16}/>Print / save PDF</button>}/><div className="report-head panel"><div><Badge tone="green">{report.report.status}</Badge><h2>{report.configuration?.vendor||'Unknown vendor'}</h2><p>{report.report.ai_mode} explanation layer · Source of truth: deterministic engine</p></div><div className="score-row"><Score label="Risk" value={report.scores.risk_score} accent="#ef6a5b"/><Score label="Compliance" value={report.scores.compliance_score} accent="#63d8a4"/></div></div><div className="metric-grid"><div className="metric"><small>TOTAL FINDINGS</small><strong>{report.summary.total_findings}</strong></div><div className="metric"><small>HIGH</small><strong className="red">{report.summary.high_findings}</strong></div><div className="metric"><small>MEDIUM</small><strong>{report.summary.medium_findings}</strong></div><div className="metric"><small>LOW</small><strong className="green">{report.summary.low_findings}</strong></div></div><div className="section-heading"><h2>Finding register</h2></div><Findings
   scanId={report.report.scan_id}
   findings={report.findings}
 /></>}
 function Configs({onSelect}:{onSelect:(c:Configuration)=>void}){const [items,setItems]=useState<Configuration[]>([]);useEffect(()=>{api.configurations.list().then(setItems).catch(()=>{})},[]);return <div className="config-list">{items.map(c=><button className="config-item" key={c.id} onClick={()=>onSelect(c)}><FileText size={18}/><span><b>{c.filename}</b><small>{c.detected_vendor||'Unknown'} · {fmt(c.created_at)}</small></span><ArrowUpRight size={15}/></button>)}{!items.length&&<Empty title="No configurations uploaded yet." body="Upload a configuration to use the simulator."/>}</div>}
-function SimulatorPage(){const [config,setConfig]=useState<Configuration>();const [text,setText]=useState('');const [result,setResult]=useState<Simulation>();const [busy,setBusy]=useState(false);const [err,setErr]=useState('');async function run(){if(!config?.id)return;setBusy(true);setErr('');setResult(undefined);try{setResult(await withMinDelay(api.simulator.run(config.id,text),850))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="SECURITY INTELLIGENCE" title="Configuration simulator" body="Test a proposed configuration safely. Stored configurations are never modified."/><div className="sim-layout"><div className="panel"><span className="eyebrow">1 · SELECT BASELINE</span><Configs onSelect={c=>{setConfig(c);setText('');setResult(undefined)}}/>{config&&<div className="selected-config"><CheckCircle2/> Baseline: <b>{config.filename}</b></div>}</div><div className="panel editor-panel"><span className="eyebrow">2 · SIMULATE CHANGE</span><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the proposed configuration here…"/><button className="primary" disabled={!config||!text||busy} onClick={run}>{busy?'Evaluating simulated configuration…':'Run simulation'}<FlaskConical size={16}/></button></div></div>{err&&<ErrorBox message={err}/>} {result&&<div className="simulation-result"><div className="sim-banner"><FlaskConical/><div><b>Simulation result</b><span>This is a what-if analysis. No stored configuration was changed.</span></div></div><div className="metric-grid"><div className="metric"><small>BASELINE RISK</small><strong>{result.baseline.risk_score}</strong><span>Simulated: {result.simulated.risk_score}</span></div><div className="metric"><small>BASELINE COMPLIANCE</small><strong>{result.baseline.compliance_score}</strong><span>Simulated: {result.simulated.compliance_score}</span></div><div className="metric"><small>RESOLVED</small><strong className="green">{result.findings.resolved.length}</strong></div><div className="metric"><small>NEW FINDINGS</small><strong className="red">{result.findings.new.length}</strong></div></div><div className="panel diff"><span className="eyebrow">CONFIGURATION DIFF</span><pre>{result.configuration_diff.unified_diff.join('\n')||'No changes detected.'}</pre></div></div>}</>}
+function SimulatorPage(){const [config,setConfig]=useState<Configuration>();const [text,setText]=useState('');const [result,setResult]=useState<Simulation>();const [busy,setBusy]=useState(false);const [err,setErr]=useState('');async function run(){if(!config?.id)return;setBusy(true);setErr('');setResult(undefined);try{setResult(await withMinDelay(api.simulator.run(config.id,text),850))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="SECURITY INTELLIGENCE" title="Configuration simulator" body="Test a proposed configuration safely. Stored configurations are never modified."/><div className="sim-layout"><div className="panel"><span className="eyebrow">1 · SELECT BASELINE</span><Configs onSelect={c=>{setConfig(c);setText('');setResult(undefined)}}/>{config&&<div className="selected-config"><CheckCircle2/> Baseline: <b>{config.filename}</b></div>}</div><div className="panel editor-panel"><span className="eyebrow">2 · SIMULATE CHANGE</span><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the proposed configuration here…"/><button className="primary" disabled={!config||!text||busy} onClick={run}>{busy?<><RefreshCw className="spin" size={16}/>Evaluating simulated configuration…</>:<>Run simulation<FlaskConical size={16}/></>}</button></div></div>{err&&<ErrorBox message={err}/>} {result&&<div className="simulation-result"><div className="sim-banner"><FlaskConical/><div><b>Simulation result</b><span>This is a what-if analysis. No stored configuration was changed.</span></div></div><div className="metric-grid"><div className="metric"><small>BASELINE RISK</small><strong>{result.baseline.risk_score}</strong><span>Simulated: {result.simulated.risk_score}</span></div><div className="metric"><small>BASELINE COMPLIANCE</small><strong>{result.baseline.compliance_score}</strong><span>Simulated: {result.simulated.compliance_score}</span></div><div className="metric"><small>RESOLVED</small><strong className="green">{result.findings.resolved.length}</strong></div><div className="metric"><small>NEW FINDINGS</small><strong className="red">{result.findings.new.length}</strong></div></div><div className="panel diff"><span className="eyebrow">CONFIGURATION DIFF</span><pre>{result.configuration_diff.unified_diff.join('\n')||'No changes detected.'}</pre></div></div>}</>}
 function extractAISection(
   text: string,
   section: string
@@ -761,10 +764,13 @@ function ScanComparisonPage() {
     setBusy(true);
     setErr('');
 
-    Promise.all([
-      api.scans.findings(baseScanId),
-      api.scans.findings(currentScanId)
-    ])
+    withMinDelay(
+      Promise.all([
+        api.scans.findings(baseScanId),
+        api.scans.findings(currentScanId)
+      ]),
+      700
+    )
       .then(([base, current]) => {
         setBaseFindings(base.findings);
         setCurrentFindings(current.findings);
@@ -965,9 +971,12 @@ function ScanComparisonPage() {
           message="Select two different scans."
         />
       ) : busy ? (
-        <div className="loading">
+        <div className="loading operation-loading">
           <RefreshCw className="spin" />
-          Comparing scans…
+          <div>
+            <b>Comparing deterministic results</b>
+            <span>Classifying new, resolved, and persistent findings…</span>
+          </div>
         </div>
       ) : (
         <>
@@ -2552,7 +2561,7 @@ function AIPage() {
           {guideOpen &&
             remediationGuide &&
             currentGuideStep && (
-              <article className="panel ai-card">
+              <article className="panel ai-card remediation-card">
 
                 <div className="section-heading">
 
@@ -2594,6 +2603,13 @@ function AIPage() {
                     </strong>
                   </span>
 
+                  <span className="remediation-progress-meta">
+                    PROGRESS
+                    <strong>
+                      {Math.round(((guideStep + 1) / remediationGuide.steps.length) * 100)}%
+                    </strong>
+                  </span>
+
                   <span>
                     SEVERITY
                     <strong>
@@ -2601,6 +2617,10 @@ function AIPage() {
                     </strong>
                   </span>
 
+                </div>
+
+                <div className="remediation-progress" aria-hidden="true">
+                  <span style={{width: `${((guideStep + 1) / remediationGuide.steps.length) * 100}%`}} />
                 </div>
 
                 {/* CAUTION */}
@@ -4154,7 +4174,7 @@ function PolicyStudioPage() {
               }
             >
               {busy
-                ? 'Evaluating…'
+                ? <><RefreshCw className="spin" size={15}/>Evaluating policy…</>
                 : 'Evaluate Policy'}
             </button>
 
