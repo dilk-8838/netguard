@@ -10,6 +10,12 @@ const config: CapacitorConfig = {
     iosScheme: 'capacitor',
   },
   plugins: {
+    SystemBars: {
+      insetsHandling: 'css',
+      style: 'DARK',
+      hidden: false,
+      animation: 'NONE',
+    },
     CapacitorHttp: {
       enabled: true,
     },
