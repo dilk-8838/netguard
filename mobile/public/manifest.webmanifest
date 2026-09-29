@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "NetGuard Security Operations",
+  "short_name": "NetGuard",
+  "description": "Evidence-based network security compliance operations.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#09131f",
+  "theme_color": "#09131f",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

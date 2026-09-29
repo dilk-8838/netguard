@@ -1,0 +1,24 @@
+{
+  "routes": [
+    { "path": "/", "title": "Home" },
+    { "path": "/login", "title": "Sign in" },
+    { "path": "/register", "title": "Create account" },
+    { "path": "/scan", "title": "New scan" },
+    { "path": "/findings", "title": "Findings" },
+    { "path": "/intelligence", "title": "NetGuard AI" },
+    { "path": "/remediation/:scanId/:findingId", "title": "Guided remediation" },
+    { "path": "/comparison", "title": "Scan comparison" },
+    { "path": "/policies", "title": "Policy Studio" },
+    { "path": "/policies/new", "title": "Create policy pack" },
+    { "path": "/policies/:policyId/edit", "title": "Edit policy pack" },
+    { "path": "/policies/evaluate", "title": "Evaluate policy" },
+    { "path": "/simulator", "title": "Configuration simulator" },
+    { "path": "/reports", "title": "Reports" },
+    { "path": "/reports/:scanId", "title": "Scan report" },
+    { "path": "/history", "title": "Scan history" },
+    { "path": "/scans/:scanId", "title": "Scan details" },
+    { "path": "/more", "title": "More" },
+    { "path": "/profile", "title": "Profile" },
+    { "path": "/settings", "title": "Settings" }
+  ]
+}

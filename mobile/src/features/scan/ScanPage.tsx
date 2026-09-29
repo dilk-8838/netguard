@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { Check, ChevronRight, FileText, LoaderCircle, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { api } from '../../api/client';
+import type { ConfigurationRecord, ScanRecord } from '../../api/types';
+import { displayValue, EmptyState, ErrorState, formatScore, formatTimestamp, LoadingState, PageHeader, Panel, SuccessNotice } from '../../components/ui';
+
+const AI_MODES = ['NVIDIA NIM', 'Local Llama', 'None'] as const;
+type AiMode = typeof AI_MODES[number];
+const allowedExtensions = ['.txt', '.cfg', '.conf'];
+const maxBytes = 5 * 1024 * 1024;
+
+function configId(item: ConfigurationRecord): string | null {
+  return typeof item.configuration_id === 'string' && item.configuration_id ? item.configuration_id : null;
+}
+
+export function ScanPage() {
+  const [configs, setConfigs] = useState<ConfigurationRecord[]>([]);
+  const [loadingConfigs, setLoadingConfigs] = useState(true);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState('');
+  const [fileLabel, setFileLabel] = useState('');
+  const [fileSize, setFileSize] = useState<number | null>(null);
+  const [detectedVendor, setDetectedVendor] = useState<string | null>(null);
+  const [mode, setMode] = useState<AiMode>('None');
+  const [message, setMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [completed, setCompleted] = useState<ScanRecord | null>(null);
+  const [counts, setCounts] = useState<{ High: number; Medium: number; Low: number } | null>(null);
+
+  const loadConfigs = useCallback(async () => {
+    setLoadingConfigs(true); setConfigError(null);
+    try {
+      const items = await api.getConfigurations();
+      setConfigs(Array.isArray(items) ? items : []);
+    } catch (cause) { setConfigError(cause instanceof Error ? cause.message : 'Configurations could not be loaded.'); }
+    finally { setLoadingConfigs(false); }
+  }, []);
+  useEffect(() => { void loadConfigs(); }, [loadConfigs]);
+
+  const selected = useMemo(() => configs.find((item) => configId(item) === selectedId) ?? null, [configs, selectedId]);
+
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setActionError(null); setMessage(null); setDetectedVendor(null);
+    const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    if (!allowedExtensions.includes(extension)) { setActionError('Choose a .txt, .cfg or .conf configuration file.'); return; }
+    if (file.size > maxBytes) { setActionError('The selected configuration exceeds the 5 MB limit.'); return; }
+    setUploading(true);
+    setFileLabel(file.name); setFileSize(file.size);
+    try {
+      const uploaded = await api.uploadConfiguration(file);
+      const id = configId(uploaded);
+      if (!id) throw new Error('Upload response did not include the documented configuration_id needed to start a scan.');
+      setConfigs((current) => [uploaded, ...current.filter((item) => configId(item) !== id)]);
+      setSelectedId(id);
+      setDetectedVendor(typeof uploaded.vendor === 'string' ? uploaded.vendor : null);
+      setMessage('Configuration uploaded and selected.');
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'The configuration could not be uploaded.');
+    } finally { setUploading(false); }
+  }
+
+  async function removeConfiguration(item: ConfigurationRecord) {
+    const id = configId(item);
+    if (!id || !window.confirm('Delete this uploaded configuration? This removes it from the backend.')) return;
+    setActionError(null);
+    try {
+      await api.deleteConfiguration(id);
+      setConfigs((current) => current.filter((candidate) => configId(candidate) !== id));
+      if (selectedId === id) setSelectedId('');
+      setMessage('Configuration deleted.');
+    } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'The configuration could not be deleted.'); }
+  }
+
+  async function startScan() {
+    if (!selectedId) return;
+    setScanning(true); setActionError(null); setCompleted(null); setCounts(null);
+    try {
+      const result = await api.startScan(selectedId, mode);
+      setCompleted(result);
+      if (result.scan_id) {
+        try {
+          const findings = await api.getFindings(result.scan_id);
+          const summary = { High: 0, Medium: 0, Low: 0 };
+          for (const finding of Array.isArray(findings) ? findings : []) {
+            if (finding.severity === 'High' || finding.severity === 'Medium' || finding.severity === 'Low') summary[finding.severity] += 1;
+          }
+          setCounts(summary);
+        } catch { setCounts(null); }
+      }
+    } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'The scan could not be started.'); }
+    finally { setScanning(false); }
+  }
+
+  return <div className="page-stack">
+    <PageHeader eyebrow="CONFIGURATION AUDIT" title="New scan" subtitle="Upload a config, choose an explanation provider, then run the deterministic audit." />
+    <div className="step-rail"><span className="step-current"><b>01</b> CONFIGURATION</span><i /><span><b>02</b> AI PROVIDER</span><i /><span><b>03</b> RUN</span></div>
+
+    <Panel className="scan-step-panel">
+      <div className="step-heading"><span className="step-index">01</span><div><p className="eyebrow">STEP 1</p><h2>Select a configuration</h2></div></div>
+      <label className="upload-dropzone">
+        <input type="file" accept=".txt,.cfg,.conf,text/plain" onChange={(event) => void handleFile(event)} disabled={uploading} />
+        <span className="upload-icon"><UploadCloud size={23} /></span>
+        <strong>{uploading ? 'Uploading configuration…' : 'Choose configuration file'}</strong>
+        <small>Supported: .txt, .cfg, .conf <span>·</span> Maximum 5 MB</small>
+      </label>
+      {uploading && <LoadingState label="Uploading through the configuration API…" />}
+      {fileLabel && <div className="file-summary"><FileText size={17} /><div><strong>{fileLabel}</strong><small>{fileSize === null ? 'Size unavailable' : `${(fileSize / 1024).toFixed(1)} KB`} {detectedVendor && `· ${detectedVendor} detected`}</small></div><Check size={16} className="file-check" /></div>}
+      <div className="selection-divider"><span>OR SELECT AN UPLOADED CONFIGURATION</span></div>
+      {loadingConfigs ? <LoadingState label="Loading uploaded configurations…" /> : configError ? <ErrorState detail={configError} onRetry={() => void loadConfigs()} /> : configs.length === 0 ? <EmptyState title="No uploaded configurations" detail="Choose a configuration file above to start." /> : <div className="config-list">
+        {configs.map((config, index) => {
+          const id = configId(config);
+          const selectedNow = id === selectedId;
+          return <div className={`config-option${selectedNow ? ' selected' : ''}`} key={id || `missing-${index}`}>
+            <button type="button" className="config-select" disabled={!id} onClick={() => { setSelectedId(id || ''); setFileLabel(typeof config.filename === 'string' ? config.filename : ''); setDetectedVendor(typeof config.vendor === 'string' ? config.vendor : null); setFileSize(null); }}>
+              <span className={`radio-mark${selectedNow ? ' checked' : ''}`}>{selectedNow && <Check size={12} />}</span>
+              <FileText size={17} />
+              <span className="config-info"><strong>{displayValue(config.filename, 'Configuration name unavailable')}</strong><small>{displayValue(config.vendor, 'Vendor not returned')} {config.device_name ? `· ${config.device_name}` : ''}</small></span>
+              <ChevronRight size={16} />
+            </button>
+            {id && <button type="button" className="icon-button danger-icon" aria-label="Delete configuration" onClick={() => void removeConfiguration(config)}><Trash2 size={15} /></button>}
+          </div>;
+        })}
+      </div>}
+      {selected && <div className="selected-config-note"><ShieldCheck size={15} /> Selected configuration is ready for a deterministic scan.</div>}
+    </Panel>
+
+    <Panel className="scan-step-panel">
+      <div className="step-heading"><span className="step-index">02</span><div><p className="eyebrow">STEP 2</p><h2>Choose AI provider</h2></div></div>
+      <div className="ai-mode-list">
+        {AI_MODES.map((option) => <button type="button" key={option} className={`ai-mode-card${mode === option ? ' selected' : ''}`} onClick={() => setMode(option)}>
+          <span className={`radio-mark${mode === option ? ' checked' : ''}`}>{mode === option && <Check size={12} />}</span>
+          <span><strong>{option}</strong><small>{option === 'None' ? 'Deterministic findings only' : 'Generate explanation after findings exist'}</small></span>
+        </button>)}
+      </div>
+      <div className="principle-note"><ShieldCheck size={16} /><span>Security findings are generated deterministically. AI is used only for explanation.</span></div>
+    </Panel>
+
+    <Panel className="scan-step-panel start-scan-panel">
+      <div className="step-heading"><span className="step-index">03</span><div><p className="eyebrow">STEP 3</p><h2>Start scan</h2></div></div>
+      <p className="muted-copy">NetGuard’s rule engine evaluates configuration evidence. No configuration changes are applied to a device.</p>
+      {actionError && <div className="inline-error" role="alert">{actionError}</div>}
+      {message && <SuccessNotice>{message}</SuccessNotice>}
+      <button type="button" className="button button-primary button-wide start-button" disabled={!selectedId || scanning || uploading} onClick={() => void startScan()}>
+        {scanning ? <><LoaderCircle size={18} className="spin" /> Scanning configuration…</> : <><ShieldCheck size={18} /> Start deterministic scan</>}
+      </button>
+    </Panel>
+
+    {completed && <Panel className="scan-complete-panel">
+      <div className="complete-badge"><Check size={19} /></div><p className="eyebrow">SCAN COMPLETE</p>
+      <h2>Scan #{displayValue(completed.scan_number)}</h2>
+      <p className="muted-copy">{displayValue(completed.device_name, 'Device name unavailable')} <span>·</span> {displayValue(completed.vendor, 'Vendor unavailable')} <span>·</span> {formatTimestamp(completed.completed_at)}</p>
+      <div className="scan-result-scores"><div><small>RISK SCORE</small><strong>{formatScore(completed.risk_score)}</strong></div><div><small>COMPLIANCE</small><strong>{formatScore(completed.compliance_score)}</strong></div></div>
+      {counts && <div className="scan-severity-summary"><span><b>{counts.High}</b> High</span><span><b>{counts.Medium}</b> Medium</span><span><b>{counts.Low}</b> Low</span></div>}
+      <div className="scan-result-actions">
+        {completed.scan_id ? <><Link className="button button-primary" to={`/findings?scanId=${encodeURIComponent(completed.scan_id)}`}>View Findings</Link><Link className="button button-secondary" to={`/reports/${encodeURIComponent(completed.scan_id)}`}>View Report</Link></> : <p className="inline-error">The scan response did not include the documented scan_id needed to open its details.</p>}
+      </div>
+    </Panel>}
+  </div>;
+}

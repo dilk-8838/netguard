@@ -1,0 +1,263 @@
+import type {
+  ApiRecord,
+  BackendConfigurationRecord,
+  BackendDashboardResponse,
+  BackendFindingAiResponse,
+  BackendFindingRecord,
+  BackendFindingsResponse,
+  BackendScanRecord,
+  BackendUserProfile,
+  ConfigurationRecord,
+  DashboardResponse,
+  FindingAiResponse,
+  FindingRecord,
+  FindingStatus,
+  PolicyEvaluationResult,
+  ScanRecord,
+  SimulatorResult,
+  UserProfile,
+} from './types';
+
+export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+
+export class ApiError extends Error {
+  readonly status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError('Could not reach the NetGuard API. Check the configured API address and connection.');
+  }
+  if (!response.ok) {
+    const message = response.status === 401
+      ? 'Your session is not authenticated.'
+      : `The NetGuard API returned HTTP ${response.status}.`;
+    throw new ApiError(message, response.status);
+  }
+  if (response.status === 204) return undefined as T;
+  const text = await response.text();
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError('The NetGuard API returned a response that was not valid JSON.', response.status);
+  }
+}
+
+function asRecord(value: unknown, label: string): ApiRecord {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ApiError(`The NetGuard API returned an invalid ${label} response.`);
+  }
+  return value as ApiRecord;
+}
+
+function asArray(value: unknown, label: string): unknown[] {
+  if (!Array.isArray(value)) throw new ApiError(`The NetGuard API returned an invalid ${label} response.`);
+  return value;
+}
+
+function canonicalId(value: unknown): string | undefined {
+  if (typeof value === 'number' && Number.isInteger(value)) return String(value);
+  if (typeof value === 'string' && value.length > 0) return value;
+  return undefined;
+}
+
+function requiredId(value: unknown, field: string): string {
+  const id = canonicalId(value);
+  if (!id) throw new ApiError(`The NetGuard API response did not include a valid ${field}.`);
+  return id;
+}
+
+function normalizeUser(value: unknown): UserProfile {
+  const record = asRecord(value, 'profile');
+  if (typeof record.full_name !== 'string' || typeof record.email !== 'string') {
+    throw new ApiError('The NetGuard API returned an invalid profile response.');
+  }
+  return {
+    id: requiredId(record.id, 'id'),
+    full_name: record.full_name,
+    email: record.email,
+  };
+}
+
+function normalizeConfiguration(value: unknown): ConfigurationRecord {
+  const record = asRecord(value, 'configuration');
+  const configurationId = canonicalId(record.configuration_id) ?? canonicalId(record.id);
+  if (!configurationId) throw new ApiError('The configuration response did not include id or configuration_id.');
+  return {
+    ...record,
+    id: configurationId,
+    configuration_id: configurationId,
+    vendor: typeof record.detected_vendor === 'string' ? record.detected_vendor : undefined,
+  };
+}
+
+function normalizeScan(value: unknown): ScanRecord {
+  const record = asRecord(value, 'scan');
+  const scanId = requiredId(record.scan_id, 'scan_id');
+  let configuration: ScanRecord['configuration'];
+  let configurationId: string | undefined;
+  let vendor: string | undefined;
+  let deviceName: string | null | undefined;
+  let deviceRole: string | null | undefined;
+
+  if (Object.hasOwn(record, 'configuration')) {
+    if (record.configuration === null) {
+      configuration = null;
+    } else {
+      const nested = asRecord(record.configuration, 'scan configuration');
+      configurationId = canonicalId(nested.configuration_id);
+      vendor = typeof nested.vendor === 'string' ? nested.vendor : undefined;
+      deviceName = typeof nested.device_name === 'string' || nested.device_name === null ? nested.device_name : undefined;
+      deviceRole = typeof nested.device_role === 'string' || nested.device_role === null ? nested.device_role : undefined;
+      configuration = {
+        ...nested,
+        configuration_id: configurationId,
+        vendor,
+        device_name: deviceName,
+        device_role: deviceRole,
+      };
+    }
+  }
+
+  return {
+    ...record,
+    scan_id: scanId,
+    ...(configurationId ? { configuration_id: configurationId } : {}),
+    ...(Object.hasOwn(record, 'configuration') ? { configuration } : {}),
+    vendor,
+    device_name: deviceName,
+    device_role: deviceRole,
+  };
+}
+
+function normalizeFinding(value: unknown): FindingRecord {
+  const record = asRecord(value, 'finding');
+  return { ...record, finding_id: requiredId(record.finding_id, 'finding_id') };
+}
+
+function normalizeDashboard(value: unknown): DashboardResponse {
+  const record = asRecord(value, 'dashboard');
+  const latest = record.latest_scan === null ? null : normalizeScan(record.latest_scan as BackendDashboardResponse['latest_scan']);
+  return {
+    total_scans: Number(record.total_scans),
+    total_findings: Number(record.total_findings),
+    high_findings: Number(record.high_findings),
+    latest_scan: latest,
+  };
+}
+
+function normalizeFindingAi(value: unknown): FindingAiResponse {
+  const record = asRecord(value, 'AI finding');
+  return {
+    ...record,
+    scan_id: requiredId(record.scan_id, 'scan_id'),
+    finding_id: requiredId(record.finding_id, 'finding_id'),
+  } as FindingAiResponse;
+}
+
+function normalizeSimulator(value: unknown): SimulatorResult {
+  const record = asRecord(value, 'simulator');
+  let configurationDiff: SimulatorResult['configuration_diff'];
+  if (record.configuration_diff !== undefined && record.configuration_diff !== null) {
+    const diff = asRecord(record.configuration_diff, 'simulator diff');
+    const unifiedDiff = diff.unified_diff;
+    if (unifiedDiff !== undefined && (!Array.isArray(unifiedDiff) || unifiedDiff.some((line) => typeof line !== 'string'))) {
+      throw new ApiError('The simulator unified_diff response must be an array of lines.');
+    }
+    configurationDiff = {
+      ...diff,
+      changed: typeof diff.changed === 'boolean' ? diff.changed : undefined,
+      added_lines: Array.isArray(diff.added_lines) ? diff.added_lines.filter((line): line is string => typeof line === 'string') : undefined,
+      removed_lines: Array.isArray(diff.removed_lines) ? diff.removed_lines.filter((line): line is string => typeof line === 'string') : undefined,
+      unified_diff: unifiedDiff as string[] | undefined,
+    };
+  }
+
+  const normalizeFindingArray = (list: unknown, label: string) => list === undefined ? undefined : asArray(list, label).map(normalizeFinding);
+  let findings: SimulatorResult['findings'];
+  if (record.findings !== undefined && record.findings !== null) {
+    const grouped = asRecord(record.findings, 'simulator findings');
+    findings = {
+      resolved: normalizeFindingArray(grouped.resolved, 'resolved findings'),
+      new: normalizeFindingArray(grouped.new, 'new findings'),
+      unchanged: normalizeFindingArray(grouped.unchanged, 'unchanged findings'),
+    };
+  }
+
+  return {
+    ...record,
+    configuration_diff: configurationDiff,
+    findings,
+    simulated_findings: normalizeFindingArray(record.simulated_findings, 'simulated findings'),
+  };
+}
+
+function normalizePolicyResult(value: unknown): PolicyEvaluationResult {
+  const record = asRecord(value, 'policy evaluation');
+  return { ...record, scan_id: requiredId(record.scan_id, 'scan_id') } as PolicyEvaluationResult;
+}
+
+function encode(value: string): string {
+  return encodeURIComponent(value);
+}
+
+export const api = {
+  getMe: async () => normalizeUser(await requestJson<BackendUserProfile>('/api/auth/me')),
+  login: (body: { email: string; password: string }) => requestJson<unknown>('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  register: (body: { full_name: string; email: string; password: string }) => requestJson<unknown>('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+  changePassword: (body: { current_password: string; new_password: string }) => requestJson<unknown>('/api/auth/change-password', { method: 'POST', body: JSON.stringify(body) }),
+  logout: () => requestJson<void>('/api/auth/logout', { method: 'POST' }),
+  logoutAll: () => requestJson<void>('/api/auth/logout-all', { method: 'POST' }),
+
+  getConfigurations: async () => asArray(await requestJson<unknown>('/api/configurations'), 'configurations').map(normalizeConfiguration),
+  getConfiguration: async (id: string) => normalizeConfiguration(await requestJson<BackendConfigurationRecord>(`/api/configurations/${encode(id)}`)),
+  uploadConfiguration: async (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return normalizeConfiguration(await requestJson<BackendConfigurationRecord>('/api/configurations/upload', { method: 'POST', body: form }));
+  },
+  deleteConfiguration: (id: string) => requestJson<void>(`/api/configurations/${encode(id)}`, { method: 'DELETE' }),
+
+  getDashboard: async () => normalizeDashboard(await requestJson<BackendDashboardResponse>('/api/scans/dashboard')),
+  getScans: async () => asArray(await requestJson<unknown>('/api/scans'), 'scans').map((scan) => normalizeScan(scan as BackendScanRecord)),
+  getScan: async (scanId: string) => normalizeScan(await requestJson<BackendScanRecord>(`/api/scans/${encode(scanId)}`)),
+  startScan: async (configurationId: string, aiMode: 'None' | 'Local Llama' | 'NVIDIA NIM') => {
+    const params = new URLSearchParams({ configuration_id: configurationId, ai_mode: aiMode });
+    return normalizeScan(await requestJson<BackendScanRecord>(`/api/scans?${params.toString()}`, { method: 'POST' }));
+  },
+  getFindings: async (scanId: string) => {
+    const response = asRecord(await requestJson<BackendFindingsResponse>(`/api/scans/${encode(scanId)}/findings`), 'findings');
+    return asArray(response.findings, 'findings').map(normalizeFinding);
+  },
+  getFindingAi: async (scanId: string, findingId: string) => normalizeFindingAi(await requestJson<BackendFindingAiResponse>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}/ai`)),
+  updateFindingStatus: async (scanId: string, findingId: string, status: FindingStatus) => normalizeFinding(await requestJson<BackendFindingRecord>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}?status=${encode(status)}`, { method: 'PATCH' })),
+  getReport: (scanId: string) => requestJson<unknown>(`/api/scans/${encode(scanId)}/report`),
+
+  simulate: async (configurationId: string, simulatedConfig: string) => normalizeSimulator(await requestJson<SimulatorResult>(`/api/simulator/${encode(configurationId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ simulated_config: simulatedConfig }),
+  })),
+  evaluatePolicy: async (scanId: string, body: { policy_name: string; rule_ids: string[] }) => normalizePolicyResult(await requestJson<PolicyEvaluationResult>(`/api/scans/${encode(scanId)}/policy-evaluation`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })),
+};
