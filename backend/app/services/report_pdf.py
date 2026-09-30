@@ -4,6 +4,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_LEFT
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.lib import colors
+from xml.sax.saxutils import escape
 
 
 def build_scan_report_pdf(report: dict) -> bytes:
@@ -52,13 +53,13 @@ def build_scan_report_pdf(report: dict) -> bytes:
         story.append(Paragraph("No findings were returned for this scan.", styles["BodyText"]))
     else:
         for index, finding in enumerate(findings, start=1):
-            title = f"{index}. [{finding.get('severity')}] {finding.get('title')} — {finding.get('rule_id')}"
+            title = escape(f"{index}. [{finding.get('severity')}] {finding.get('title')} — {finding.get('rule_id')}")
             story.append(Paragraph(title, styles["Heading3"]))
-            story.append(Paragraph(f"<b>Status:</b> {finding.get('status')}", styles["Small"]))
-            story.append(Paragraph(f"<b>Framework:</b> {finding.get('framework') or '—'} | <b>Control:</b> {finding.get('control') or '—'}", styles["Small"]))
-            story.append(Paragraph(f"<b>Description:</b> {finding.get('description') or '—'}", styles["Small"]))
-            story.append(Paragraph(f"<b>Evidence:</b> {finding.get('evidence') or '—'}", styles["Small"]))
-            story.append(Paragraph(f"<b>Remediation:</b> {finding.get('remediation') or '—'}", styles["Small"]))
+            story.append(Paragraph(f"<b>Status:</b> {escape(str(finding.get('status') or '—'))}", styles["Small"]))
+            story.append(Paragraph(f"<b>Framework:</b> {escape(str(finding.get('framework') or '—'))} | <b>Control:</b> {escape(str(finding.get('control') or '—'))}", styles["Small"]))
+            story.append(Paragraph(f"<b>Description:</b> {escape(str(finding.get('description') or '—'))}", styles["Small"]))
+            story.append(Paragraph(f"<b>Evidence:</b> {escape(str(finding.get('evidence') or '—'))}", styles["Small"]))
+            story.append(Paragraph(f"<b>Remediation:</b> {escape(str(finding.get('remediation') or '—'))}", styles["Small"]))
             story.append(Spacer(1, 10))
 
     story.append(Spacer(1, 12))
