@@ -43,9 +43,9 @@ export function HistoryPage() {
   async function shareBatchReport(batch: ScanBatchRecord) {
     try {
       const blob = await api.getScanBatchReportPdf(batch.batch_id);
-      const file = new File([blob], \`netguard-batch-\${batch.batch_id}-report.pdf\`, { type: 'application/pdf' });
+      const file = new File([blob], `netguard-batch-${batch.batch_id}-report.pdf`, { type: 'application/pdf' });
       if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-        await navigator.share({ title: \`NetGuard Batch #\${batch.batch_id} Report\`, files: [file] });
+        await navigator.share({ title: `NetGuard Batch #${batch.batch_id} Report`, files: [file] });
         return;
       }
       const url = URL.createObjectURL(blob);
@@ -89,7 +89,7 @@ export function HistoryPage() {
     </section>}
 
     {!loading && !error && scans.length === 0 && batches.length === 0 && <EmptyState title="No audits yet" detail="Completed scans and enterprise batches will appear here." action={<Link className="button button-primary button-small" to="/scan">Start a scan</Link>} />}
-    {!loading && !error && scans.length > 0 && <section className="content-section"><div className="section-title"><h2>Individual scans</h2></div><div className="history-list">{scans.map((scan, index) => <ScanHistoryCard key={scanIdentity(scan) || index} scan={scan} to={\`/scans/\${encodeURIComponent(scan.scan_id || '')}\`} />)}</div></section>}
+    {!loading && !error && scans.length > 0 && <section className="content-section"><div className="section-title"><h2>Individual scans</h2></div><div className="history-list">{scans.map((scan, index) => <ScanHistoryCard key={scanIdentity(scan) || index} scan={scan} to={`/scans/${encodeURIComponent(scan.scan_id || '')}`} />)}</div></section>}
   </div>;
 }
 
