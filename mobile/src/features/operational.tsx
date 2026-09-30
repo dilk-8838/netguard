@@ -3,25 +3,70 @@ import { ArrowRight, Clock3, Printer, Share2, ShieldCheck } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { ConfigurationRecord, FindingRecord, ScanRecord } from '../api/types';
+import type { ConfigurationRecord, FindingRecord, ScanBatchRecord, ScanRecord } from '../api/types';
 import { displayValue, EmptyState, ErrorState, formatScore, formatTimestamp, LoadingState, PageHeader, Panel, SeverityBadge, StatusBadge } from '../components/ui';
 import { numericScanNumber, scanIdentity } from './historyContext';
 
 export function HistoryPage() {
   const [scans, setScans] = useState<ScanRecord[]>([]);
+  const [batches, setBatches] = useState<ScanBatchRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true); setError(null);
-    try { const rows = await api.getScans(); setScans((Array.isArray(rows) ? rows : []).sort((a, b) => numericScanNumber(b) - numericScanNumber(a))); }
+    try {
+      const [scanRows, batchRows] = await Promise.all([api.getScans(), api.listScanBatches()]);
+      setScans((Array.isArray(scanRows) ? scanRows : []).sort((a, b) => numericScanNumber(b) - numericScanNumber(a)));
+      setBatches(Array.isArray(batchRows) ? batchRows : []);
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Scan history could not be loaded.'); }
     finally { setLoading(false); }
   }, []);
+
   useEffect(() => { void load(); }, [load]);
-  return <div className="page-stack"><PageHeader eyebrow="HISTORICAL ANALYSIS" title="Scan history" subtitle="Chronological records returned by NetGuard." />
-    {loading && <LoadingState label="Loading scans…" />}{error && <ErrorState detail={error} onRetry={() => void load()} />}
-    {!loading && !error && scans.length === 0 && <EmptyState title="No scans yet" detail="Completed scans will appear here when returned by the API." action={<Link className="button button-primary button-small" to="/scan">Start a scan</Link>} />}
-    {!loading && !error && <div className="history-list">{scans.map((scan, index) => <ScanHistoryCard key={scanIdentity(scan) || index} scan={scan} to={`/scans/${encodeURIComponent(scan.scan_id || '')}`} />)}</div>}
+
+  async function shareBatchReport(batch: ScanBatchRecord) {
+    try {
+      const blob = await api.getScanBatchReportPdf(batch.batch_id);
+      const file = new File([blob], \`netguard-batch-\${batch.batch_id}-report.pdf\`, { type: 'application/pdf' });
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        await navigator.share({ title: \`NetGuard Batch #\${batch.batch_id} Report\`, files: [file] });
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = file.name;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Batch report could not be generated.');
+    }
+  }
+
+  return <div className="page-stack">
+    <PageHeader eyebrow="HISTORICAL ANALYSIS" title="Audit history" subtitle="Individual scans and persistent enterprise batch assessments." />
+    {loading && <LoadingState label="Loading audit history…" />}
+    {error && <ErrorState detail={error} onRetry={() => void load()} />}
+
+    {!loading && !error && batches.length > 0 && <section className="content-section">
+      <div className="section-title"><h2>Enterprise batches</h2></div>
+      <div className="history-list">{batches.map((batch) => <Panel className="history-card" key={batch.batch_id}>
+        <div className="history-card-main">
+          <div className="latest-card-top"><span className="scan-number">BATCH #{batch.batch_id}</span><span className="vendor-chip">{batch.status}</span></div>
+          <h3>{batch.total_items} device configurations</h3>
+          <div className="history-score-row"><span>Completed <strong>{batch.completed_items || 0}</strong></span><span>Failed <strong>{batch.failed_items || 0}</strong></span><span>AI <strong>{batch.ai_mode}</strong></span></div>
+          <small className="history-time"><Clock3 size={13} /> {formatTimestamp(batch.completed_at || batch.created_at)}</small>
+          <button className="button button-secondary button-small" type="button" disabled={!['Completed','Partial','Failed'].includes(batch.status)} onClick={() => void shareBatchReport(batch)}><Share2 size={14} /> Share PDF</button>
+        </div>
+      </Panel>)}</div>
+    </section>}
+
+    {!loading && !error && scans.length === 0 && batches.length === 0 && <EmptyState title="No audits yet" detail="Completed scans and enterprise batches will appear here." action={<Link className="button button-primary button-small" to="/scan">Start a scan</Link>} />}
+    {!loading && !error && scans.length > 0 && <section className="content-section"><div className="section-title"><h2>Individual scans</h2></div><div className="history-list">{scans.map((scan, index) => <ScanHistoryCard key={scanIdentity(scan) || index} scan={scan} to={\`/scans/\${encodeURIComponent(scan.scan_id || '')}\`} />)}</div></section>}
   </div>;
 }
 
