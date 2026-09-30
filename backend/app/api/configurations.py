@@ -5,6 +5,8 @@ import os
 import re
 import uuid
 
+from app.core.config_crypto import encrypt_config_text
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
@@ -85,7 +87,7 @@ async def upload_configuration(
     vendor_result = detect_vendor(config_text)
 
     detected_vendor = vendor_result["vendor"]
-    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    encrypted_config = encrypt_config_text(config_text)
 
     existing_configuration = (
         db.query(Configuration)
@@ -97,32 +99,21 @@ async def upload_configuration(
         .first()
     )
 
-    stored_filename = f"{uuid.uuid4().hex}{extension}"
-    storage_path = os.path.join(
-        UPLOAD_DIR,
-        stored_filename
-    )
-
-    absolute_upload_dir = os.path.abspath(UPLOAD_DIR)
-    absolute_storage_path = os.path.abspath(storage_path)
-
-    if not absolute_storage_path.startswith(
-        absolute_upload_dir + os.sep
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid storage path."
-        )
-
-    with open(storage_path, "wb") as stored_file:
-        stored_file.write(file_content)
+    # Do not persist the raw uploaded file. Store only encrypted content.
+    storage_path = f"encrypted-db://{uuid.uuid4().hex}"
 
     if existing_configuration:
         configuration = existing_configuration
         configuration.filename = original_filename
+        if configuration.storage_path and os.path.exists(configuration.storage_path):
+            try:
+                os.remove(configuration.storage_path)
+            except OSError:
+                pass
         configuration.storage_path = storage_path
         configuration.file_size = len(file_content)
-        configuration.config_text = config_text
+        configuration.config_ciphertext = encrypted_config
+        configuration.config_text = None
         configuration.detected_vendor = detected_vendor
     else:
         configuration = Configuration(
@@ -131,7 +122,8 @@ async def upload_configuration(
             storage_path=storage_path,
             file_hash=file_hash,
             file_size=len(file_content),
-            config_text=config_text,
+            config_text=None,
+            config_ciphertext=encrypted_config,
             detected_vendor=detected_vendor
         )
         db.add(configuration)
@@ -170,8 +162,13 @@ def get_configurations(
 
     for configuration in configurations:
         content_available = (
-            bool(configuration.config_text)
-            or os.path.exists(configuration.storage_path)
+            bool(configuration.config_ciphertext)
+            or bool(configuration.config_text)
+            or (
+                configuration.storage_path
+                and not configuration.storage_path.startswith("encrypted-db://")
+                and os.path.exists(configuration.storage_path)
+            )
         )
 
         if not content_available:
@@ -262,7 +259,11 @@ def delete_configuration(
             detail="Configuration cannot be deleted because it is linked to an existing scan."
         )
 
-    if os.path.exists(configuration.storage_path):
+    if (
+        configuration.storage_path
+        and not configuration.storage_path.startswith("encrypted-db://")
+        and os.path.exists(configuration.storage_path)
+    ):
         os.remove(configuration.storage_path)
 
     db.delete(configuration)
