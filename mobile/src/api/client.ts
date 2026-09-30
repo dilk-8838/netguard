@@ -363,7 +363,7 @@ export const api = {
       ));
     }
 
-    return normalizeFindingAi(initial as BackendFindingAiResponse);
+    return normalizeFindingAi(initial as unknown as BackendFindingAiResponse);
   },
   updateFindingStatus: async (scanId: string, findingId: string, status: FindingStatus) => normalizeFinding(await requestJson<BackendFindingRecord>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}?status=${encode(status)}`, { method: 'PATCH' })),
   getReport: (scanId: string) => requestJson<unknown>(`/api/scans/${encode(scanId)}/report`),
