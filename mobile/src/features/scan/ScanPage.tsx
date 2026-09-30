@@ -158,6 +158,18 @@ export function ScanPage() {
     setMessage(files.length + ' configuration files ready for encrypted bulk upload.');
   }
 
+  async function resumeBatch() {
+    if (!bulkBatch) return;
+    setActionError(null);
+    try {
+      await api.resumeScanBatch(bulkBatch.batch_id);
+      setBulkBatch(await api.getScanBatch(bulkBatch.batch_id));
+      setMessage('Batch processing resumed.');
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'The batch could not be resumed.');
+    }
+  }
+
   async function startBulkScan() {
     if (!bulkFiles.length) return;
     setBulkRunning(true);
@@ -228,7 +240,7 @@ export function ScanPage() {
     {bulkBatch && <Panel className="scan-processing-note">
       <strong>Batch #{bulkBatch.batch_id} · {bulkBatch.status}</strong>
       <small>{bulkBatch.completed_items || 0} completed · {bulkBatch.failed_items || 0} failed · {bulkBatch.total_items} total</small>
-      {['Queued','Running'].includes(bulkBatch.status) && <small>You can navigate anywhere in NetGuard. This progress is restored when you return.</small>}
+      {['Queued','Running'].includes(bulkBatch.status) && <><small>You can navigate anywhere in NetGuard. This progress is restored when you return.</small><button type="button" className="button button-secondary button-small" onClick={() => void resumeBatch()}><RefreshCw size={14}/> Resume processing</button></>}
     </Panel>}
     <div className="step-rail"><span className="step-current"><b>01</b> CONFIGURATION</span><i /><span><b>02</b> AI PROVIDER</span><i /><span><b>03</b> RUN</span></div>
 
