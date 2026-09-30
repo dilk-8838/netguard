@@ -776,6 +776,9 @@ function HistoryPage(){
   const nav = useNavigate();
   const [scans,setScans]=useState<Scan[]>([]);
   const [batches,setBatches]=useState<ScanBatch[]>([]);
+  const [expandedBatch,setExpandedBatch]=useState<number|undefined>();
+  const [batchDetail,setBatchDetail]=useState<ScanBatch|undefined>();
+  const [batchBusy,setBatchBusy]=useState(false);
   const [err,setErr]=useState('');
 
   useEffect(()=>{
@@ -784,13 +787,27 @@ function HistoryPage(){
       .catch(e=>setErr(errorMessage(e)))
   },[]);
 
+  async function toggleBatch(batch:ScanBatch){
+    if(expandedBatch===batch.batch_id){
+      setExpandedBatch(undefined);
+      setBatchDetail(undefined);
+      return;
+    }
+    setExpandedBatch(batch.batch_id);
+    setBatchBusy(true);
+    setErr('');
+    try{setBatchDetail(await api.scanBatches.get(batch.batch_id))}
+    catch(e){setErr(errorMessage(e));setBatchDetail(undefined)}
+    finally{setBatchBusy(false)}
+  }
+
   async function downloadBatch(batch:ScanBatch){
     try{
       const blob=await api.scanBatches.reportPdf(batch.batch_id);
       const url=URL.createObjectURL(blob);
       const a=document.createElement('a');
       a.href=url;
-      a.download=\`netguard-batch-\${batch.batch_id}-report.pdf\`;
+      a.download='netguard-batch-'+batch.batch_id+'-report.pdf';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -804,11 +821,16 @@ function HistoryPage(){
 
     {batches.length>0&&<>
       <div className="section-heading"><div><span className="eyebrow">ENTERPRISE AUDITS</span><h2>Batch history</h2></div></div>
-      <div className="panel table-wrap"><table><thead><tr><th>BATCH</th><th>STATUS</th><th>DEVICES</th><th>AI MODE</th><th>COMPLETED</th><th>REPORT</th></tr></thead><tbody>{batches.map(b=><tr key={b.batch_id}><td><b>Batch #{b.batch_id}</b><small>{fmt(b.created_at)}</small></td><td><Badge tone={b.status==='Completed'?'green':b.status==='Failed'?'high':'yellow'}>{b.status}</Badge></td><td>{b.completed_items??0} / {b.total_items}<small>{b.failed_items??0} failed</small></td><td>{b.ai_mode}</td><td>{fmt(b.completed_at)}</td><td><button className="secondary" disabled={!['Completed','Partial','Failed'].includes(b.status)} onClick={()=>void downloadBatch(b)}><Download size={14}/>PDF</button></td></tr>)}</tbody></table></div>
+      <div className="panel table-wrap"><table><thead><tr><th>BATCH</th><th>STATUS</th><th>DEVICES</th><th>AI MODE</th><th>COMPLETED</th><th>ACTIONS</th></tr></thead><tbody>{batches.map(b=><tr key={b.batch_id}><td><b>Batch #{b.batch_id}</b><small>{fmt(b.created_at)}</small></td><td><Badge tone={b.status==='Completed'?'green':b.status==='Failed'?'high':'yellow'}>{b.status}</Badge></td><td>{b.completed_items??0} / {b.total_items}<small>{b.failed_items??0} failed</small></td><td>{b.ai_mode}</td><td>{fmt(b.completed_at)}</td><td><div className="toolbar"><button className="secondary" onClick={()=>void toggleBatch(b)}>{expandedBatch===b.batch_id?'Hide':'Results'}</button><button className="secondary" disabled={!['Completed','Partial','Failed'].includes(b.status)} onClick={()=>void downloadBatch(b)}><Download size={14}/>PDF</button></div></td></tr>)}</tbody></table></div>
+
+      {expandedBatch&&<div className="panel table-wrap">
+        <div className="section-heading"><div><span className="eyebrow">BATCH #{expandedBatch}</span><h2>Device results</h2></div>{batchDetail?.average_security_score!==undefined&&<Badge tone="green">Avg security {batchDetail.average_security_score??'—'}</Badge>}</div>
+        {batchBusy?<div className="loading"><RefreshCw className="spin"/>Loading batch results…</div>:batchDetail?.items?.length?<table><thead><tr><th>DEVICE</th><th>VENDOR</th><th>STATUS</th><th>SECURITY</th><th>COMPLIANCE</th><th>FINDINGS</th><th>SCAN</th></tr></thead><tbody>{batchDetail.items.map((item,index)=><tr key={item.configuration_id+'-'+index}><td><b>{item.device_name||item.filename||'Unnamed device'}</b><small>Config #{item.configuration_id}</small></td><td>{item.vendor||'Unknown'}</td><td><Badge tone={item.status==='Completed'?'green':item.status==='Failed'?'high':'yellow'}>{item.status}</Badge></td><td>{item.security_score??'—'}</td><td>{item.compliance_score??'—'}</td><td>{item.total_findings??'—'}<small>{item.high_findings??0} high</small></td><td>{item.scan_id?<button className="secondary" onClick={()=>nav('/scans/'+item.scan_id)}>Open</button>:'—'}</td></tr>)}</tbody></table>:<Empty title="No device results are available for this batch yet."/>}
+      </div>}
     </>}
 
     <div className="section-heading"><div><span className="eyebrow">DEVICE AUDITS</span><h2>Individual scans</h2></div></div>
-    <div className="panel table-wrap"><table><thead><tr><th>SCAN</th><th>CONFIGURATION</th><th>STATUS</th><th>SCORES</th><th>FINDINGS</th><th>COMPLETED</th></tr></thead><tbody>{scans.map(s=><tr key={s.scan_id} onClick={()=>nav(\`/scans/\${s.scan_id}\`)}><td><b>#{s.scan_number}</b><small>{s.ai_mode}</small></td><td>{s.configuration?.vendor||'—'}<small>ID {s.configuration?.configuration_id||'—'}</small></td><td><Badge tone={s.status==='Completed'?'green':s.status==='Failed'?'high':'yellow'}>{s.status}</Badge></td><td>{s.risk_score??'—'} / {s.compliance_score??'—'}<small>Security / Compliance</small></td><td>{s.total_findings??0}<small>{s.high_findings??0} high</small></td><td>{fmt(s.completed_at)}</td></tr>)}</tbody></table>{!scans.length&&<Empty title="No security scans have been completed yet." body="Upload a configuration to create your first scan."/>}</div>
+    <div className="panel table-wrap"><table><thead><tr><th>SCAN</th><th>CONFIGURATION</th><th>STATUS</th><th>SCORES</th><th>FINDINGS</th><th>COMPLETED</th></tr></thead><tbody>{scans.map(s=><tr key={s.scan_id} onClick={()=>nav('/scans/'+s.scan_id)}><td><b>#{s.scan_number}</b><small>{s.ai_mode}</small></td><td>{s.configuration?.vendor||'—'}<small>ID {s.configuration?.configuration_id||'—'}</small></td><td><Badge tone={s.status==='Completed'?'green':s.status==='Failed'?'high':'yellow'}>{s.status}</Badge></td><td>{s.risk_score??'—'} / {s.compliance_score??'—'}<small>Security / Compliance</small></td><td>{s.total_findings??0}<small>{s.high_findings??0} high</small></td><td>{fmt(s.completed_at)}</td></tr>)}</tbody></table>{!scans.length&&<Empty title="No security scans have been completed yet." body="Upload a configuration to create your first scan."/>}</div>
   </>
 }
 function ReportPage(){const {scanId}=useParams();const [report,setReport]=useState<Report>();const [err,setErr]=useState('');useEffect(()=>{api.scans.report(Number(scanId)).then(setReport).catch(e=>setErr(errorMessage(e)))},[scanId]);if(!report)return <>{err&&<ErrorBox message={err}/>}<div className="loading operation-loading"><RefreshCw className="spin"/><div><b>Preparing report</b><span>Assembling verified scores, severity summaries, and evidence…</span></div></div></>;return <><PageTitle eyebrow="EXECUTIVE REPORT" title={`Scan #${report.report.scan_number} report`} body={`${report.configuration?.filename||'Configuration'} · generated ${fmt(report.report.generated_at)}`} action={<button className="secondary" onClick={async()=>{try{const blob=await api.scans.reportPdf(Number(scanId));const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`netguard-scan-${report.report.scan_number}-report.pdf`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}catch(e){setErr(errorMessage(e))}}}><Download size={16}/>Download PDF report</button>}/><div className="report-head panel"><div><Badge tone="green">{report.report.status}</Badge><h2>{report.configuration?.vendor||'Unknown vendor'}</h2><p>{report.report.ai_mode} explanation layer · Source of truth: deterministic engine</p></div><div className="score-row"><Score label="Security" value={report.scores.risk_score} accent="#ef6a5b"/><Score label="Compliance" value={report.scores.compliance_score} accent="#63d8a4"/></div></div><div className="metric-grid"><div className="metric"><small>TOTAL FINDINGS</small><strong>{report.summary.total_findings}</strong></div><div className="metric"><small>HIGH</small><strong className="red">{report.summary.high_findings}</strong></div><div className="metric"><small>MEDIUM</small><strong>{report.summary.medium_findings}</strong></div><div className="metric"><small>LOW</small><strong className="green">{report.summary.low_findings}</strong></div></div><div className="section-heading"><h2>Finding register</h2></div><Findings
