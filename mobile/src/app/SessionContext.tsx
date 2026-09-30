@@ -47,6 +47,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not confirm sign out with the API.');
     } finally {
+      for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+        const key = sessionStorage.key(index);
+        if (key?.startsWith('netguard.')) sessionStorage.removeItem(key);
+      }
       setUser(null);
       setStatus('unauthenticated');
     }
