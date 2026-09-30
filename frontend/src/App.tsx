@@ -205,9 +205,23 @@ function PageTitle({eyebrow,title,body,action}:{eyebrow?:string;title:string;bod
 function DashboardPage(){
   const [data,setData]=useState<Dashboard>();
   const [err,setErr]=useState('');
+  const [loading,setLoading]=useState(true);
+
+  async function loadDashboard(){
+    setLoading(true);setErr('');
+    try{setData(await api.scans.dashboard())}
+    catch(e){setData(undefined);setErr(errorMessage(e))}
+    finally{setLoading(false)}
+  }
 
   useEffect(()=>{
-    api.scans.dashboard().then(setData).catch(e=>setErr(errorMessage(e)));
+    let cancelled=false;
+    const run=async()=>{
+      try{const value=await api.scans.dashboard();if(!cancelled){setData(value);setErr('');setLoading(false)}}
+      catch{await new Promise(resolve=>window.setTimeout(resolve,900));if(cancelled)return;try{setData(await api.scans.dashboard());setErr('')}catch(e){setData(undefined);setErr(errorMessage(e))}finally{setLoading(false)}}
+    };
+    void run();
+    return()=>{cancelled=true};
   },[]);
 
   const latest=data?.latest_scan;
@@ -220,11 +234,11 @@ function DashboardPage(){
       action={<NavLink className="primary" to="/upload"><UploadCloud size={17}/>New security scan</NavLink>}
     />
 
-    {err&&<ErrorBox message={err}/>}
+    {err&&<div className="panel"><ErrorBox message={err}/><button className="secondary" onClick={()=>void loadDashboard()}><RefreshCw size={14}/>Retry dashboard</button></div>}
 
-    {!data
+    {loading&&!err
       ? <div className="loading operation-loading"><RefreshCw className="spin"/><div><b>Loading security posture</b><span>Preparing your latest verified metrics…</span></div></div>
-      : <>
+      : data ? <>
         <div className="metric-grid dashboard-metrics">
           <div className="metric dashboard-metric">
             <div className="metric-top"><small>TOTAL SCANS</small><span className="metric-icon"><LayoutDashboard size={15}/></span></div>
@@ -278,8 +292,8 @@ function DashboardPage(){
           <div className="dashboard-score-zone">
             <div className="score-zone-label"><span>SECURITY POSTURE</span><small>Backend verified metrics</small></div>
             <div className="score-row">
-              <Score label="Security score" value={latest?.risk_score} accent="#ef6a5b"/>
-              <Score label="Compliance" value={latest?.compliance_score} accent="#63d8a4"/>
+              <Score label="Security score" value={latest?.risk_score} accent="#63d8a4"/>
+              <Score label="Compliance" value={latest?.compliance_score} accent="#62a7ff"/>
             </div>
           </div>
         </section>
@@ -314,8 +328,7 @@ function DashboardPage(){
           <div><Search/><b>Evidence-led review</b><p>Every finding connects directly to configuration evidence and a security control.</p></div>
           <div><Brain/><b>Explainable intelligence</b><p>AI explains detected issues and remediation after the deterministic engine finishes.</p></div>
         </div>
-      </>
-    }
+      </> : null}
   </>;
 }
 function UploadPage(){
