@@ -17,6 +17,9 @@ from app.api.scans import router as scan_router
 from app.api.simulator import router as simulator_router
 from app.api.standards import router as standards_router
 from app.models.finding import Finding
+from app.models.scan_batch import ScanBatch
+from app.models.scan_batch_item import ScanBatchItem
+from app.api.scan_batches import router as scan_batch_router
 
 
 Base.metadata.create_all(bind=engine)
@@ -123,6 +126,7 @@ app.include_router(configuration_router)
 app.include_router(scan_router)
 app.include_router(simulator_router)
 app.include_router(standards_router)
+app.include_router(scan_batch_router)
 
 
 @app.get("/")
