@@ -47,9 +47,13 @@ export interface PolicyEvaluation {
   scan_id: number;
   scan_number: number;
   total_controls: number;
+  assessed_controls: number;
   passed_controls: number;
   failed_controls: number;
-  compliance_score: number;
+  unknown_controls: number;
+  not_applicable_controls: number;
+  compliance_score: number | null;
+  score_basis: string;
   results: {
     rule_id: string;
     title: string;
@@ -57,8 +61,9 @@ export interface PolicyEvaluation {
     category: string;
     framework: string;
     control: string;
-    status: 'Pass' | 'Fail';
+    status: 'Pass' | 'Fail' | 'Unknown' | 'Not Applicable';
     occurrences: number;
+    reason?: string;
   }[];
 }
 export interface Simulation { configuration_id:number; vendor:string; vendor_confidence:number; baseline:Record<string,number>; simulated:Record<string,number>; score_changes:Record<string,number>; findings:{resolved:MiniFinding[];new:MiniFinding[];unchanged:MiniFinding[]}; configuration_diff:{changed:boolean;added_lines:string[];removed_lines:string[];unified_diff:string[]}; simulated_findings:Finding[] }
