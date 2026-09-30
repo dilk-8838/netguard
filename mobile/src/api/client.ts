@@ -7,6 +7,8 @@ import type {
   BackendFindingsResponse,
   BackendScanRecord,
   BackendUserProfile,
+  BulkUploadResponse,
+  ScanBatchRecord,
   ConfigurationRecord,
   DashboardResponse,
   FindingAiResponse,
@@ -245,6 +247,17 @@ export const api = {
     form.append('file', file);
     return normalizeConfiguration(await requestJson<BackendConfigurationRecord>('/api/configurations/upload', { method: 'POST', body: form }));
   },
+  bulkUploadConfigurations: async (files: File[]) => {
+    const form = new FormData();
+    files.forEach((file) => form.append('files', file));
+    const response = asRecord(await requestJson<unknown>('/api/configurations/bulk-upload', { method: 'POST', body: form }), 'bulk upload');
+    return {
+      ...response,
+      uploaded: Number(response.uploaded),
+      total_bytes: Number(response.total_bytes),
+      configurations: asArray(response.configurations, 'bulk configurations').map(normalizeConfiguration),
+    } as BulkUploadResponse;
+  },
   deleteConfiguration: (id: string) => requestJson<void>(`/api/configurations/${encode(id)}`, { method: 'DELETE' }),
 
   getDashboard: async () => normalizeDashboard(await requestJson<BackendDashboardResponse>('/api/scans/dashboard')),
@@ -261,6 +274,25 @@ export const api = {
   getFindingAi: async (scanId: string, findingId: string) => normalizeFindingAi(await requestJson<BackendFindingAiResponse>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}/ai`)),
   updateFindingStatus: async (scanId: string, findingId: string, status: FindingStatus) => normalizeFinding(await requestJson<BackendFindingRecord>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}?status=${encode(status)}`, { method: 'PATCH' })),
   getReport: (scanId: string) => requestJson<unknown>(`/api/scans/${encode(scanId)}/report`),
+
+  createScanBatch: async (configurationIds: string[], aiMode: 'None' | 'Local Llama' | 'NVIDIA NIM') => {
+    const payload = await requestJson<unknown>('/api/scan-batches', {
+      method: 'POST',
+      body: JSON.stringify({ configuration_ids: configurationIds.map((value) => Number(value)), ai_mode: aiMode }),
+    });
+    const record = asRecord(payload, 'scan batch');
+    return { ...record, batch_id: requiredId(record.batch_id, 'batch_id') } as ScanBatchRecord;
+  },
+  getScanBatch: async (batchId: string) => {
+    const record = asRecord(await requestJson<unknown>(`/api/scan-batches/${encode(batchId)}`), 'scan batch');
+    return {
+      ...record,
+      batch_id: requiredId(record.batch_id, 'batch_id'),
+      completed_items: Number(record.completed_items ?? 0),
+      failed_items: Number(record.failed_items ?? 0),
+      total_items: Number(record.total_items ?? 0),
+    } as ScanBatchRecord;
+  },
 
   simulate: async (configurationId: string, simulatedConfig: string) => normalizeSimulator(await requestJson<SimulatorResult>(`/api/simulator/${encode(configurationId)}`, {
     method: 'POST',
