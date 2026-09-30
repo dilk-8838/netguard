@@ -338,7 +338,7 @@ function UploadPage(){
   const [drag,setDrag]=useState(false);
   const [result,setResult]=useState<any>(restored?.result);
   const [batch,setBatch]=useState<ScanBatch|undefined>(restored?.batch);
-  const [mode,setMode]=useState<AIMode>(restored?.mode||'NVIDIA NIM');
+  const [mode,setMode]=useState<AIMode>(restored?.mode==='Local Llama'?'Llama 3.2':restored?.mode||'NVIDIA NIM');
   const [phase,setPhase]=useState<'idle'|'uploading'|'scanning'>('idle');
   const [err,setErr]=useState('');
   const [providerStatus,setProviderStatus]=useState<any>();
