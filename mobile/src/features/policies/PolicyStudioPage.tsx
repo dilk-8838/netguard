@@ -30,8 +30,8 @@ export function PolicyStudioPage({ mode = 'list' }: { mode?: 'list' | 'new' | 'e
   const [description, setDescription] = useState('');
   const [selectedRules, setSelectedRules] = useState<string[]>([]);
   const [scans, setScans] = useState<ScanRecord[]>([]);
-  const [scanId, setScanId] = useState('');
-  const [result, setResult] = useState<PolicyEvaluationResult | null>(null);
+  const [scanId, setScanId] = useState(() => sessionStorage.getItem('netguard.mobile.policy.scan') || '');
+  const [result, setResult] = useState<PolicyEvaluationResult | null>(() => { try { return JSON.parse(sessionStorage.getItem('netguard.mobile.policy.result') || 'null'); } catch { return null; } });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const targetPack = useMemo(() => packs.find((pack) => pack.id === (policyId || params.get('policyId'))), [packs, policyId, params]);
@@ -41,6 +41,11 @@ export function PolicyStudioPage({ mode = 'list' }: { mode?: 'list' | 'new' | 'e
       setName(targetPack.name); setDescription(targetPack.description); setSelectedRules(targetPack.rule_ids);
     }
   }, [mode, targetPack]);
+
+  useEffect(() => {
+    if (scanId) sessionStorage.setItem('netguard.mobile.policy.scan', scanId);
+    try { sessionStorage.setItem('netguard.mobile.policy.result', JSON.stringify(result)); } catch {}
+  }, [scanId, result]);
 
   useEffect(() => {
     if (mode !== 'evaluate') return;
