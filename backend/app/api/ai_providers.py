@@ -21,12 +21,6 @@ def get_ai_providers(current_user: User = Depends(get_current_user)):
             "provider": "NVIDIA NIM",
         },
         "llama_3_2": llama_status,
-        # Legacy compatibility key for older clients. It points to the
-        # Cloudflare-hosted provider now; there is no localhost fallback.
-        "local_llama": {
-            **llama_status,
-            "client_fallback": False,
-        },
         "none": {
             "configured": True,
             "available": True,

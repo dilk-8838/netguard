@@ -123,3 +123,41 @@ def test_disabled_llama_does_not_retry_cloudflare(monkeypatch):
 def test_daily_quota_reset_is_next_midnight_utc():
     reset = service._utc_next_reset(datetime(2026, 9, 30, 23, 59, 59))
     assert reset == datetime(2026, 10, 1, 0, 0, 0)
+
+
+def test_cloudflare_success_returns_validated_explanation(monkeypatch):
+    monkeypatch.setattr(service, "ensure_cloudflare_llama_available", lambda: {"available": True})
+    monkeypatch.setattr(service.settings, "cloudflare_account_id", "account")
+    monkeypatch.setattr(service.settings, "cloudflare_api_token", "token")
+    monkeypatch.setattr(service.settings, "cloudflare_llama_model", "@cf/meta/llama-3.2-3b-instruct")
+    monkeypatch.setattr(
+        service.httpx,
+        "post",
+        lambda *args, **kwargs: FakeResponse(
+            200,
+            {
+                "success": True,
+                "result": {
+                    "response": (
+                        "WHAT IS WRONG:\n"
+                        "Telnet management access is enabled.\n"
+                        "WHY IT MATTERS:\n"
+                        "The supplied finding shows unencrypted remote management access.\n"
+                        "HOW TO FIX:\n"
+                        "Disable Telnet if it is not required.\n"
+                        "VERIFICATION:\n"
+                        "Re-run the NetGuard scan and confirm the finding no longer appears."
+                    )
+                },
+            },
+        ),
+    )
+
+    result = service.generate_cloudflare_llama_explanation(_finding())
+
+    assert result["provider"] == "Cloudflare Workers AI"
+    assert result["model"] == "@cf/meta/llama-3.2-3b-instruct"
+    assert result["title"] == "Telnet is enabled"
+    assert result["severity"] == "High"
+    assert "WHAT IS WRONG:" in result["ai_explanation"]
+    assert "VERIFICATION:" in result["ai_explanation"]

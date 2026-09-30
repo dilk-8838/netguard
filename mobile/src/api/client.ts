@@ -174,6 +174,7 @@ function normalizeScan(value: unknown): ScanRecord {
 
   return {
     ...record,
+    ai_mode: record.ai_mode === 'Local Llama' ? 'Llama 3.2' : record.ai_mode,
     scan_id: scanId,
     ...(configurationId ? { configuration_id: configurationId } : {}),
     ...(Object.hasOwn(record, 'configuration') ? { configuration } : {}),
@@ -328,7 +329,7 @@ export const api = {
   getDashboard: async () => normalizeDashboard(await requestJson<BackendDashboardResponse>('/api/scans/dashboard')),
   getScans: async () => asArray(await requestJson<unknown>('/api/scans'), 'scans').map((scan) => normalizeScan(scan as BackendScanRecord)),
   getScan: async (scanId: string) => normalizeScan(await requestJson<BackendScanRecord>(`/api/scans/${encode(scanId)}`)),
-  startScan: async (configurationId: string, aiMode: 'None' | 'Llama 3.2' | 'Local Llama' | 'NVIDIA NIM') => {
+  startScan: async (configurationId: string, aiMode: 'None' | 'Llama 3.2' | 'NVIDIA NIM') => {
     const params = new URLSearchParams({ configuration_id: configurationId, ai_mode: aiMode });
     return normalizeScan(await requestJson<BackendScanRecord>(`/api/scans?${params.toString()}`, { method: 'POST' }));
   },
@@ -364,7 +365,7 @@ export const api = {
       } as ScanBatchRecord;
     });
   },
-  createScanBatch: async (configurationIds: string[], aiMode: 'None' | 'Llama 3.2' | 'Local Llama' | 'NVIDIA NIM') => {
+  createScanBatch: async (configurationIds: string[], aiMode: 'None' | 'Llama 3.2' | 'NVIDIA NIM') => {
     const payload = await requestJson<unknown>('/api/scan-batches', {
       method: 'POST',
       body: JSON.stringify({ configuration_ids: configurationIds.map((value) => Number(value)), ai_mode: aiMode }),

@@ -36,7 +36,6 @@ class LocalAIResultRequest(BaseModel):
 
 ALLOWED_AI_MODES = {
     "None",
-    "Local Llama",  # legacy stored mode
     "Llama 3.2",
     "NVIDIA NIM"
 }

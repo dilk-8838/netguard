@@ -33,7 +33,7 @@ export function ScanPage() {
   const [fileLabel, setFileLabel] = useState<string>(restored.fileLabel || '');
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [detectedVendor, setDetectedVendor] = useState<string | null>(restored.detectedVendor || null);
-  const [mode, setMode] = useState<AiMode>(restored.mode === 'Local Llama' ? 'Llama 3.2' : restored.mode || 'None');
+  const [mode, setMode] = useState<AiMode>(restored.mode === 'Llama 3.2' || restored.mode === 'NVIDIA NIM' ? restored.mode : 'None');
   const [providerStatus, setProviderStatus] = useState<any>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
