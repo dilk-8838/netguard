@@ -262,39 +262,6 @@ function encode(value: string): string {
   return encodeURIComponent(value);
 }
 
-async function runClientLocalOllama(payload: ApiRecord): Promise<string> {
-  const base = (localStorage.getItem('netguard_ollama_url') || 'http://127.0.0.1:11434').replace(/\/+$/, '');
-  let response: Response;
-  try {
-    response = await fetch(base + '/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: payload.model,
-        stream: false,
-        messages: [
-          { role: 'system', content: payload.system_prompt },
-          { role: 'user', content: payload.user_prompt },
-        ],
-        options: { temperature: 0.2 },
-      }),
-    });
-  } catch {
-    throw new ApiError('Local Llama could not reach Ollama on this device. Start Ollama and verify the Local Ollama URL in Settings.');
-  }
-
-  if (!response.ok) {
-    throw new ApiError('Local Ollama returned HTTP ' + response.status + '. Check that the configured model is installed.', response.status);
-  }
-
-  const data = asRecord(await response.json(), 'Local Ollama');
-  const message = asRecord(data.message, 'Local Ollama message');
-  if (typeof message.content !== 'string' || !message.content.trim()) {
-    throw new ApiError('Local Ollama returned an empty explanation.');
-  }
-  return message.content;
-}
-
 export const api = {
   getMe: async () => normalizeUser(await requestJson<BackendUserProfile>('/api/auth/me')),
   login: (body: { email: string; password: string }) => requestJson<unknown>('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
