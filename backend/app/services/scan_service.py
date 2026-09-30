@@ -4,18 +4,32 @@ import os
 from fastapi import HTTPException
 
 from app.models.configuration import Configuration
+from app.core.config_crypto import decrypt_config_text
 from app.scanner.detector import detect_vendor
 from app.scanner.vendor_adapters import get_vendor_adapter
 from app.scanner.scoring import calculate_scores
 
 
 def read_configuration(configuration: Configuration) -> str:
-    # New uploads are persisted in the database so they survive Render's
-    # ephemeral filesystem. Keep the file path as a compatibility fallback.
+    # New uploads are encrypted at rest in PostgreSQL. Plaintext DB/file
+    # paths remain read-only compatibility fallbacks for historical rows.
+    if configuration.config_ciphertext:
+        try:
+            return decrypt_config_text(configuration.config_ciphertext)
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail="Stored configuration could not be decrypted."
+            ) from exc
+
     if configuration.config_text:
         return configuration.config_text
 
-    if not os.path.exists(configuration.storage_path):
+    if (
+        not configuration.storage_path
+        or configuration.storage_path.startswith("encrypted-db://")
+        or not os.path.exists(configuration.storage_path)
+    ):
         raise HTTPException(
             status_code=410,
             detail="This uploaded configuration is no longer available. Please upload the file again."
