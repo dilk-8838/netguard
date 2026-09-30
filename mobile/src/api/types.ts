@@ -108,6 +108,14 @@ export interface BackendDashboardResponse {
   total_scans: number;
   total_findings: number;
   high_findings: number;
+  average_security_score?: number | null;
+  average_compliance_score?: number | null;
+  enterprise?: {
+    total_batches: number;
+    active_batches: number;
+    total_devices_queued: number;
+    latest_batch?: ApiRecord | null;
+  };
   latest_scan: BackendDashboardLatestScan | null;
 }
 
@@ -115,6 +123,14 @@ export interface DashboardResponse {
   total_scans: number;
   total_findings: number;
   high_findings: number;
+  average_security_score?: number | null;
+  average_compliance_score?: number | null;
+  enterprise?: {
+    total_batches: number;
+    active_batches: number;
+    total_devices_queued: number;
+    latest_batch?: ScanBatchRecord | null;
+  };
   latest_scan: ScanRecord | null;
 }
 
@@ -251,6 +267,15 @@ export interface ScanBatchItem extends ApiRecord {
   scan_id?: string;
   status: string;
   error_message?: string | null;
+  filename?: string | null;
+  vendor?: string | null;
+  device_name?: string | null;
+  security_score?: number | null;
+  compliance_score?: number | null;
+  total_findings?: number | null;
+  high_findings?: number | null;
+  medium_findings?: number | null;
+  low_findings?: number | null;
 }
 
 export interface ScanBatchRecord extends ApiRecord {
@@ -260,6 +285,7 @@ export interface ScanBatchRecord extends ApiRecord {
   total_items: number;
   completed_items: number;
   failed_items: number;
+  average_security_score?: number | null;
   created_at?: string;
   started_at?: string;
   completed_at?: string;
