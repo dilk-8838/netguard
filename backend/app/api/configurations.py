@@ -1,5 +1,6 @@
 from app.models import configuration
 from app.scanner.detector import detect_vendor
+from app.scanner.bundle import MAX_DEVICES_PER_BUNDLE, split_configuration_bundle
 import hashlib
 import os
 import re
@@ -50,99 +51,120 @@ async def upload_configuration(
     db: Session = Depends(get_db)
 ):
     if not file.filename:
-        raise HTTPException(
-            status_code=400,
-            detail="No file selected."
-        )
+        raise HTTPException(status_code=400, detail="No file selected.")
 
     original_filename = os.path.basename(file.filename)
     extension = os.path.splitext(original_filename)[1].lower()
+
     if not SAFE_FILENAME_PATTERN.fullmatch(original_filename):
-        raise HTTPException(
-            status_code=400,
-            detail="Filename contains invalid characters."
-        )
+        raise HTTPException(status_code=400, detail="Filename contains invalid characters.")
 
     if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported configuration file type."
-        )
+        raise HTTPException(status_code=400, detail="Unsupported configuration file type.")
 
     file_content = await file.read()
 
     if len(file_content) > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=413,
-            detail="File size exceeds the 5 MB limit."
-        )
+        raise HTTPException(status_code=413, detail="File size exceeds the 5 MB limit.")
 
     if not file_content:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+
+    config_text = file_content.decode("utf-8", errors="ignore")
+    device_configs = split_configuration_bundle(config_text)
+
+    if len(device_configs) > MAX_DEVICES_PER_BUNDLE:
         raise HTTPException(
             status_code=400,
-            detail="The uploaded file is empty."
+            detail=f"A single bundle can contain at most {MAX_DEVICES_PER_BUNDLE} device configurations."
         )
 
-    file_hash = hashlib.sha256(file_content).hexdigest()
-    config_text = file_content.decode("utf-8", errors="ignore")
+    results = []
+    stem = os.path.splitext(original_filename)[0]
 
-    vendor_result = detect_vendor(config_text)
+    for index, device_text in enumerate(device_configs, start=1):
+        encoded = device_text.encode("utf-8")
+        file_hash = hashlib.sha256(encoded).hexdigest()
+        detected_vendor = detect_vendor(device_text)["vendor"]
+        encrypted_config = encrypt_config_text(device_text)
 
-    detected_vendor = vendor_result["vendor"]
-    encrypted_config = encrypt_config_text(config_text)
-
-    existing_configuration = (
-        db.query(Configuration)
-        .filter(
-            Configuration.user_id == current_user.id,
-            Configuration.file_hash == file_hash
+        existing_configuration = (
+            db.query(Configuration)
+            .filter(
+                Configuration.user_id == current_user.id,
+                Configuration.file_hash == file_hash
+            )
+            .order_by(Configuration.created_at.desc())
+            .first()
         )
-        .order_by(Configuration.created_at.desc())
-        .first()
-    )
 
-    # Do not persist the raw uploaded file. Store only encrypted content.
-    storage_path = f"encrypted-db://{uuid.uuid4().hex}"
-
-    if existing_configuration:
-        configuration = existing_configuration
-        configuration.filename = original_filename
-        if configuration.storage_path and os.path.exists(configuration.storage_path):
-            try:
-                os.remove(configuration.storage_path)
-            except OSError:
-                pass
-        configuration.storage_path = storage_path
-        configuration.file_size = len(file_content)
-        configuration.config_ciphertext = encrypted_config
-        configuration.config_text = None
-        configuration.detected_vendor = detected_vendor
-    else:
-        configuration = Configuration(
-            user_id=current_user.id,
-            filename=original_filename,
-            storage_path=storage_path,
-            file_hash=file_hash,
-            file_size=len(file_content),
-            config_text=None,
-            config_ciphertext=encrypted_config,
-            detected_vendor=detected_vendor
+        generated_name = (
+            original_filename
+            if len(device_configs) == 1
+            else f"{stem}__device_{index:03d}{extension}"
         )
-        db.add(configuration)
+        storage_path = f"encrypted-db://{uuid.uuid4().hex}"
+
+        if existing_configuration:
+            configuration = existing_configuration
+            if (
+                configuration.storage_path
+                and not configuration.storage_path.startswith("encrypted-db://")
+                and os.path.exists(configuration.storage_path)
+            ):
+                try:
+                    os.remove(configuration.storage_path)
+                except OSError:
+                    pass
+
+            configuration.filename = generated_name
+            configuration.storage_path = storage_path
+            configuration.file_size = len(encoded)
+            configuration.config_ciphertext = encrypted_config
+            configuration.config_text = None
+            configuration.detected_vendor = detected_vendor
+        else:
+            configuration = Configuration(
+                user_id=current_user.id,
+                filename=generated_name,
+                storage_path=storage_path,
+                file_hash=file_hash,
+                file_size=len(encoded),
+                config_text=None,
+                config_ciphertext=encrypted_config,
+                detected_vendor=detected_vendor,
+            )
+            db.add(configuration)
+
+        db.flush()
+
+        results.append({
+            "configuration_id": configuration.id,
+            "filename": configuration.filename,
+            "file_size": configuration.file_size,
+            "file_hash": configuration.file_hash,
+            "detected_vendor": configuration.detected_vendor,
+            "selected_vendor": configuration.selected_vendor,
+            "created_at": configuration.created_at,
+        })
 
     db.commit()
-    db.refresh(configuration)
+
+    first = results[0]
 
     return {
-    "message": "Configuration uploaded successfully.",
-    "configuration_id": configuration.id,
-    "filename": configuration.filename,
-    "file_size": configuration.file_size,
-    "file_hash": configuration.file_hash,
-    "detected_vendor": configuration.detected_vendor,
-    "selected_vendor": configuration.selected_vendor,
-    "created_at": configuration.created_at
-}
+        "message": (
+            "Configuration uploaded successfully."
+            if len(results) == 1
+            else f"Bundle detected and split into {len(results)} device configurations."
+        ),
+        "bundle_detected": len(results) > 1,
+        "bundle_size": len(results),
+        "configuration_ids": [item["configuration_id"] for item in results],
+        "configurations": results,
+        **first,
+    }
+
 
 @router.post("/bulk-upload")
 async def bulk_upload_configurations(
