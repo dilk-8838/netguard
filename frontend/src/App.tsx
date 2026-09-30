@@ -242,25 +242,25 @@ function DashboardPage(){
       : data ? <>
         <div className="metric-grid dashboard-metrics">
           <div className="metric dashboard-metric">
-            <div className="metric-top"><small>TOTAL SCANS</small><span className="metric-icon"><LayoutDashboard size={15}/></span></div>
+            <div className="metric-top"><small>TOTAL SCANS</small><div className="metric-icon"><LayoutDashboard size={15}/></div></div>
             <strong>{data.total_scans}</strong>
             <span><ArrowUpRight/>Completed security analyses</span>
           </div>
 
           <div className="metric dashboard-metric">
-            <div className="metric-top"><small>TOTAL FINDINGS</small><span className="metric-icon blue"><Search size={15}/></span></div>
+            <div className="metric-top"><small>TOTAL FINDINGS</small><div className="metric-icon blue"><Search size={15}/></div></div>
             <strong>{data.total_findings}</strong>
             <span>Across all completed scans</span>
           </div>
 
           <div className="metric dashboard-metric high-metric">
-            <div className="metric-top"><small>HIGH SEVERITY</small><span className="metric-icon danger"><AlertTriangle size={15}/></span></div>
+            <div className="metric-top"><small>HIGH SEVERITY</small><div className="metric-icon danger"><AlertTriangle size={15}/></div></div>
             <strong className="red">{data.high_findings}</strong>
             <span className="warning">Prioritize remediation</span>
           </div>
 
           <div className="metric dashboard-metric">
-            <div className="metric-top"><small>LATEST SCAN</small><span className="metric-icon success"><CheckCircle2 size={15}/></span></div>
+            <div className="metric-top"><small>LATEST SCAN</small><div className="metric-icon success"><CheckCircle2 size={15}/></div></div>
             <strong className={latest?.status==='Completed'?'green status-value':'status-value'}>{latest?.status||'—'}</strong>
             <span>{latest?fmt(latest.completed_at):'No completed scans'}</span>
           </div>
