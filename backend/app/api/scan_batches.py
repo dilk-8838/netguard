@@ -227,6 +227,35 @@ def create_scan_batch(
     }
 
 
+@router.get("")
+def list_scan_batches(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    batches = (
+        db.query(ScanBatch)
+        .filter(ScanBatch.user_id == current_user.id)
+        .order_by(ScanBatch.id.desc())
+        .limit(50)
+        .all()
+    )
+
+    return [
+        {
+            "batch_id": batch.id,
+            "status": batch.status,
+            "ai_mode": batch.ai_mode,
+            "total_items": batch.total_items,
+            "completed_items": batch.completed_items,
+            "failed_items": batch.failed_items,
+            "created_at": batch.created_at,
+            "started_at": batch.started_at,
+            "completed_at": batch.completed_at,
+        }
+        for batch in batches
+    ]
+
+
 @router.get("/{batch_id}")
 def get_scan_batch(
     batch_id: int,
