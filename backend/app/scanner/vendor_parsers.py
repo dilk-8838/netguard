@@ -47,7 +47,7 @@ def parse_fortinet_config(config_text: str) -> dict:
             current = {
                 "name": line.split(None, 1)[1].strip('"'),
                 "ip_address": None,
-                "enabled": True,
+                "enabled": None,
                 "cdp": None,
             }
             result["interfaces"].append(current)
@@ -64,9 +64,14 @@ def parse_fortinet_config(config_text: str) -> dict:
                 current["enabled"] = True
             elif lower.startswith("set allowaccess "):
                 protocols = set(lower.split()[2:])
-                result["management"]["ssh"] = "ssh" in protocols
-                result["management"]["telnet"] = "telnet" in protocols
-                result["http_management"]["enabled"] = "http" in protocols
+                for key, protocol in (("ssh", "ssh"), ("telnet", "telnet")):
+                    previous = result["management"].get(key)
+                    enabled_here = protocol in protocols
+                    result["management"][key] = enabled_here if previous is None else (previous or enabled_here)
+
+                previous_http = result["http_management"].get("enabled")
+                http_here = "http" in protocols
+                result["http_management"]["enabled"] = http_here if previous_http is None else (previous_http or http_here)
                 result["evidence"]["management"] = line
 
         if in_syslog and lower == "set status enable":
@@ -120,6 +125,9 @@ def parse_juniper_config(config_text: str) -> dict:
             result["evidence"]["telnet"] = line
         if re.match(r"^set\s+system\s+services\s+web-management\s+http\b", line, re.I):
             result["http_management"]["enabled"] = True
+            result["evidence"]["http"] = line
+        if re.match(r"^delete\s+system\s+services\s+web-management\s+http\b", line, re.I):
+            result["http_management"]["enabled"] = False
             result["evidence"]["http"] = line
         if re.match(r"^set\s+system\s+syslog\b", line, re.I):
             result["logging"]["enabled"] = True
