@@ -260,3 +260,11 @@ export interface ScanBatchRecord extends ApiRecord {
   completed_at?: string;
   items?: ScanBatchItem[];
 }
+
+
+export interface UploadConfigurationResult extends ConfigurationRecord {
+  bundle_detected?: boolean;
+  bundle_size?: number;
+  configuration_ids?: string[];
+  configurations?: ConfigurationRecord[];
+}
