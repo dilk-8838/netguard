@@ -122,8 +122,14 @@ export const api={
   remove:(id:number)=>request(`/api/configurations/${id}`,{method:'DELETE'})
  },
  scanBatches:{
+  list:()=>request<ScanBatch[]>('/api/scan-batches'),
   create:(configuration_ids:number[],ai_mode:AIMode)=>request<ScanBatch>('/api/scan-batches',{method:'POST',body:JSON.stringify({configuration_ids,ai_mode})}),
-  get:(id:number)=>request<ScanBatch>(`/api/scan-batches/${id}`)
+  get:(id:number)=>request<ScanBatch>(`/api/scan-batches/${id}`),
+  reportPdf:async(id:number)=>{
+   const res=await fetch(`${BASE}/api/scan-batches/${id}/report.pdf`,{credentials:'include',cache:'no-store'});
+   if(!res.ok) throw new Error('Unable to generate batch PDF report.');
+   return res.blob();
+  }
  },
  scans:{list:()=>request<Scan[]>('/api/scans'),evaluatePolicy:(
   scan:number,
