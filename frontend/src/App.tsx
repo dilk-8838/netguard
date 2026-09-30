@@ -2,12 +2,15 @@ import {useEffect,useRef,useState} from 'react';
 import {BrowserRouter,useNavigate,useLocation,useParams,Routes,Route,NavLink,Navigate} from 'react-router-dom';
 import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff,GitCompareArrows,SlidersHorizontal,Pencil,
 Trash2} from 'lucide-react';
-import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,PolicyEvaluation,Scan,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
+import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,PolicyEvaluation,Scan,ScanBatch,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
 import './styles.css';
 
 
 const fmt=(v?:string|number)=>v===undefined||v===null?'—':typeof v==='number'?v.toLocaleString():new Date(v).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
 async function withMinDelay<T>(promise:Promise<T>,minimumMs=700):Promise<T>{const [result]=await Promise.all([promise,new Promise<void>(resolve=>window.setTimeout(resolve,minimumMs))]);return result}
+function readSessionState<T>(key:string):T|undefined{try{const raw=sessionStorage.getItem(key);return raw?JSON.parse(raw) as T:undefined}catch{return undefined}}
+function writeSessionState(key:string,value:unknown){try{sessionStorage.setItem(key,JSON.stringify(value))}catch{}}
+function clearSessionState(key:string){try{sessionStorage.removeItem(key)}catch{}}
  type Theme="dark"|"light"|"system"; function applyTheme(theme:Theme){const resolved=theme==="system"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):theme;document.documentElement.dataset.theme=resolved;document.documentElement.dataset.themePreference=theme}
 function Badge({children,tone='neutral'}:{children:React.ReactNode;tone?:string}){return <span className={`badge ${tone.toLowerCase().replace(/ /g,'-')}`}>{children}</span>}
 function Score({label,value,accent}:{label:string;value?:number;accent:string}){return <div className="score"><div className="score-ring" style={{'--score':`${value??0}%`,'--accent':accent} as React.CSSProperties}><strong>{value??'—'}</strong><span>/100</span></div><div><b>{label}</b><small>Backend verified metric</small></div></div>}
@@ -299,11 +302,13 @@ function DashboardPage(){
   </>;
 }
 function UploadPage(){
+  const workspaceKey='netguard.upload.workspace.v3';
+  const restored=readSessionState<any>(workspaceKey);
   const [files,setFiles]=useState<File[]>([]);
   const [drag,setDrag]=useState(false);
-  const [result,setResult]=useState<any>();
-  const [batch,setBatch]=useState<any>();
-  const [mode,setMode]=useState<AIMode>('NVIDIA NIM');
+  const [result,setResult]=useState<any>(restored?.result);
+  const [batch,setBatch]=useState<ScanBatch|undefined>(restored?.batch);
+  const [mode,setMode]=useState<AIMode>(restored?.mode||'NVIDIA NIM');
   const [phase,setPhase]=useState<'idle'|'uploading'|'scanning'>('idle');
   const [err,setErr]=useState('');
   const [providerStatus,setProviderStatus]=useState<any>();
@@ -311,7 +316,39 @@ function UploadPage(){
 
   useEffect(()=>{
     api.aiProviders().then(setProviderStatus).catch(()=>setProviderStatus(undefined));
+    if(!restored?.batch){
+      api.scanBatches.list().then(rows=>{
+        const active=rows.find(item=>item.status==='Queued'||item.status==='Running');
+        if(active)setBatch(active);
+      }).catch(()=>{});
+    }
   },[]);
+
+  useEffect(()=>{
+    writeSessionState(workspaceKey,{result,batch,mode});
+  },[result,batch,mode]);
+
+  useEffect(()=>{
+    if(!batch||!['Queued','Running'].includes(batch.status))return;
+    let cancelled=false;
+    const poll=async()=>{
+      try{
+        const current=await api.scanBatches.get(batch.batch_id);
+        if(!cancelled)setBatch(current);
+      }catch{}
+    };
+    void poll();
+    const timer=window.setInterval(()=>void poll(),1500);
+    return()=>{cancelled=true;window.clearInterval(timer)};
+  },[batch?.batch_id,batch?.status]);
+
+  function resetWorkspace(){
+    setFiles([]);
+    setResult(undefined);
+    setBatch(undefined);
+    setErr('');
+    clearSessionState(workspaceKey);
+  }
 
   function chooseMany(input:FileList|File[]){
     const selected=Array.from(input);
@@ -327,7 +364,6 @@ function UploadPage(){
     if(total>100*1024*1024){setErr('The selected batch is larger than the 100 MB total limit.');return}
     setErr('');
     setResult(undefined);
-    setBatch(undefined);
     setFiles(selected);
   }
 
@@ -362,20 +398,20 @@ function UploadPage(){
     setErr('');
     try{
       if(result.kind==='single'){
-        const s=await withMinDelay(api.scans.create(result.data.configuration_id,mode),1100);
+        const s=await withMinDelay(api.scans.create(result.data.configuration_id,mode),700);
+        setPhase('idle');
         nav('/scans/'+s.scan_id);
         return;
       }
+
       const ids=(result.data.configurations||[]).map((item:any)=>item.configuration_id).filter(Boolean);
-      let current=await api.scanBatches.create(ids,mode);
+      const current=await api.scanBatches.create(ids,mode);
       setBatch(current);
-      while(current.status==='Queued'||current.status==='Running'){
-        await new Promise(resolve=>setTimeout(resolve,1500));
-        current=await api.scanBatches.get(current.batch_id);
-        setBatch(current);
-      }
-    }catch(e){setErr(errorMessage(e))}
-    finally{setPhase('idle')}
+      setPhase('idle');
+    }catch(e){
+      setErr(errorMessage(e));
+      setPhase('idle');
+    }
   }
 
   const busy=phase!=='idle';
@@ -383,9 +419,20 @@ function UploadPage(){
   const bulk=result?.kind==='bulk'?result.data:undefined;
   const single=result?.kind==='single'?result.data:undefined;
   const vendorSummary=bulk?Array.from(new Set((bulk.configurations||[]).map((item:any)=>item.detected_vendor||'Unknown'))).join(', '):'';
+  const activeBatch=batch&&['Queued','Running'].includes(batch.status);
 
   return <>
     <PageTitle eyebrow="INGEST CONFIGURATION" title="Upload configurations" body="Validate one configuration or a batch of up to 500 files, then run deterministic security checks."/>
+
+    {batch&&<div className="panel operation-progress" role="status">
+      <div className={activeBatch?'operation-progress-bar':''}>{activeBatch&&<span/>}</div>
+      <div><b>Enterprise batch #{batch.batch_id} · {batch.status}</b><small>{batch.completed_items||0} completed · {batch.failed_items||0} failed · {batch.total_items} total</small></div>
+      <div className="toolbar">
+        <button className="secondary" onClick={()=>nav('/history')}>Open history</button>
+        {!activeBatch&&<button className="secondary" onClick={resetWorkspace}>Start new workspace</button>}
+      </div>
+    </div>}
+
     <div className="upload-layout">
       <div className="panel upload-panel">
         <div className={'dropzone '+(drag?'drag ':'')+(files.length?'has-file':'')}
@@ -394,9 +441,9 @@ function UploadPage(){
           onDrop={e=>{e.preventDefault();setDrag(false);chooseMany(e.dataTransfer.files)}}>
           {files.length?<CheckCircle2 size={36}/>:<UploadCloud size={36}/>}
           <span className="eyebrow">{files.length?'CONFIGURATIONS READY':'STEP 1 · CONFIGURATION'}</span>
-          <h3>{files.length===1?files[0].name:files.length>1?files.length+' configuration files selected':'Drop configuration files here'}</h3>
-          <p>{files.length?(totalBytes/1024).toFixed(1)+' KB total · ready for encrypted upload':'TXT, CFG, or CONF · up to 500 files, or one multi-device bundle up to 100 MB'}</p>
-          {!files.length&&<small className="provider-note">For arbitrary multi-device exports, separate devices with: ===== NETGUARD DEVICE: device-name =====</small>}
+          <h3>{files.length===1?files[0].name:files.length>1?files.length+' configuration files selected':result?'Uploaded workspace restored':'Drop configuration files here'}</h3>
+          <p>{files.length?(totalBytes/1024).toFixed(1)+' KB total · ready for encrypted upload':result?'Your validated upload state was restored after navigation.':'TXT, CFG, or CONF · up to 500 files, or one multi-device bundle up to 100 MB'}</p>
+          {!files.length&&!result&&<small className="provider-note">For arbitrary multi-device exports, separate devices with: ===== NETGUARD DEVICE: device-name =====</small>}
           <label className="secondary">{files.length?'Choose different files':'Browse files'}<input type="file" multiple accept=".txt,.cfg,.conf" hidden onChange={e=>e.target.files&&chooseMany(e.target.files)}/></label>
         </div>
         {err&&<ErrorBox message={err}/>}
@@ -406,7 +453,7 @@ function UploadPage(){
       </div>
 
       <div className={'panel result-panel '+(!result?'result-panel-pending':'')}>
-        {!result?<div className="upload-awaiting"><ShieldCheck size={30}/><span className="eyebrow">STEP 2 · SECURITY SCAN</span><h2>Waiting for validated configuration data</h2><p>Vendor detection and scan controls will appear after upload verification.</p></div>:<>
+        {!result?<div className="upload-awaiting"><ShieldCheck size={30}/><span className="eyebrow">STEP 2 · SECURITY SCAN</span><h2>{activeBatch?'Batch is running in the background':'Waiting for validated configuration data'}</h2><p>{activeBatch?'You can leave this page. NetGuard will restore this batch when you return.':'Vendor detection and scan controls will appear after upload verification.'}</p></div>:<>
           <div className="success-line"><CheckCircle2/>{bulk?(bulk.source==='bundle'?bulk.uploaded+' device configurations detected in one file':bulk.uploaded+' configurations verified'):'Configuration verified'}</div>
           <h2>{bulk?(bulk.source==='bundle'?'Multi-device bundle ready':'Enterprise batch ready'):single.filename}</h2>
           <div className="metadata">
@@ -414,7 +461,7 @@ function UploadPage(){
               <span>FILES<strong>{bulk.uploaded}</strong></span>
               <span>TOTAL SIZE<strong>{(bulk.total_bytes/1024/1024).toFixed(2)} MB</strong></span>
               <span>VENDORS<strong>{vendorSummary||'Unknown'}</strong></span>
-              <span>PROCESSING<strong>Background batch</strong></span>
+              <span>PROCESSING<strong>Persistent background batch</strong></span>
             </>:<>
               <span>SIZE<strong>{(single.file_size/1024).toFixed(1)} KB</strong></span>
               <span>VENDOR<strong>{single.detected_vendor||'Unknown'}</strong></span>
@@ -427,14 +474,12 @@ function UploadPage(){
             <p className="provider-note">Findings are determined by NetGuard rules. AI is used only to explain detected evidence.</p>
             {(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=>{
               const unavailable=x==='Local Llama' && providerStatus?.local_llama?.available===false;
-              return <button className={mode===x?'selected':''} key={x} onClick={()=>!unavailable&&setMode(x)} disabled={busy||unavailable}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}{unavailable&&<Badge tone="neutral">Unavailable</Badge>}</button>
+              return <button className={mode===x?'selected':''} key={x} onClick={()=>!unavailable&&setMode(x)} disabled={busy||unavailable||Boolean(activeBatch)}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}{unavailable&&<Badge tone="neutral">Unavailable</Badge>}</button>
             })}
           </div>
-          <button className="primary full scan-button" onClick={scan} disabled={busy}>
-            {phase==='scanning'?<><RefreshCw className="spin" size={16}/>{bulk?'Processing batch…':'Running deterministic checks…'}</>:<>Start {bulk?bulk.uploaded+'-configuration batch scan':'security scan'}<ArrowUpRight size={17}/></>}
+          <button className="primary full scan-button" onClick={scan} disabled={busy||Boolean(activeBatch)}>
+            {phase==='scanning'?<><RefreshCw className="spin" size={16}/>Starting persistent scan…</>:activeBatch?<>Batch #{batch?.batch_id} is already running</>:<>Start {bulk?bulk.uploaded+'-configuration batch scan':'security scan'}<ArrowUpRight size={17}/></>}
           </button>
-          {phase==='scanning'&&<div className="operation-progress" role="status"><div className="operation-progress-bar"><span/></div><div><b>{bulk?'Processing enterprise batch':'Analyzing configuration'}</b><small>{batch?(batch.completed_items||0)+' completed · '+(batch.failed_items||0)+' failed · '+batch.total_items+' total':'Parsing evidence, evaluating deterministic controls, and preparing verified results.'}</small></div></div>}
-          {batch&&phase==='idle'&&<div className="operation-progress" role="status"><div><b>Batch {batch.status}</b><small>{batch.completed_items||0} completed · {batch.failed_items||0} failed · {batch.total_items} total</small></div><button className="secondary" onClick={()=>nav('/history')}>Open scan history</button></div>}
         </>}
       </div>
     </div>
@@ -652,11 +697,11 @@ function ScanPage() {
 
           <div className="metric-grid result-metrics scan-result-metrics">
             <div className="metric">
-              <small>RISK SCORE</small>
-              <strong className="red">
+              <small>SECURITY SCORE</small>
+              <strong className="green">
                 {scan.risk_score ?? '—'}
               </strong>
-              <span>Lower is safer</span>
+              <span>Higher is safer</span>
             </div>
 
             <div className="metric">
@@ -792,8 +837,8 @@ function extractAISection(
 }
 function ScanComparisonPage() {
   const [scans, setScans] = useState<Scan[]>([]);
-  const [baseScanId, setBaseScanId] = useState<number>(0);
-  const [currentScanId, setCurrentScanId] = useState<number>(0);
+  const [baseScanId, setBaseScanId] = useState<number>(()=>Number(sessionStorage.getItem('netguard.compare.base')||0));
+  const [currentScanId, setCurrentScanId] = useState<number>(()=>Number(sessionStorage.getItem('netguard.compare.current')||0));
 
   const [baseFindings, setBaseFindings] = useState<Finding[]>([]);
   const [currentFindings, setCurrentFindings] = useState<Finding[]>([]);
@@ -823,6 +868,8 @@ function ScanComparisonPage() {
         setErr(errorMessage(e))
       );
   }, []);
+
+  useEffect(()=>{if(baseScanId)sessionStorage.setItem('netguard.compare.base',String(baseScanId));if(currentScanId)sessionStorage.setItem('netguard.compare.current',String(currentScanId))},[baseScanId,currentScanId]);
 
   useEffect(() => {
     if (
