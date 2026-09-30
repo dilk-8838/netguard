@@ -331,7 +331,16 @@ function UploadPage(){
     try{
       if(files.length===1){
         const data=await withMinDelay(api.configurations.upload(files[0]),650);
-        setResult({kind:'single',data});
+        if(data.bundle_detected && data.configurations && data.configurations.length>1){
+          setResult({kind:'bulk',data:{
+            uploaded:data.bundle_size||data.configurations.length,
+            total_bytes:data.configurations.reduce((sum,item)=>sum+(item.file_size||0),0),
+            configurations:data.configurations,
+            source:'bundle'
+          }});
+        }else{
+          setResult({kind:'single',data});
+        }
       }else{
         const data=await withMinDelay(api.configurations.bulkUpload(files),650);
         setResult({kind:'bulk',data});
@@ -390,8 +399,8 @@ function UploadPage(){
 
       <div className={'panel result-panel '+(!result?'result-panel-pending':'')}>
         {!result?<div className="upload-awaiting"><ShieldCheck size={30}/><span className="eyebrow">STEP 2 · SECURITY SCAN</span><h2>Waiting for validated configuration data</h2><p>Vendor detection and scan controls will appear after upload verification.</p></div>:<>
-          <div className="success-line"><CheckCircle2/>{bulk?bulk.uploaded+' configurations verified':'Configuration verified'}</div>
-          <h2>{bulk?'Enterprise batch ready':single.filename}</h2>
+          <div className="success-line"><CheckCircle2/>{bulk?(bulk.source==='bundle'?bulk.uploaded+' device configurations detected in one file':bulk.uploaded+' configurations verified'):'Configuration verified'}</div>
+          <h2>{bulk?(bulk.source==='bundle'?'Multi-device bundle ready':'Enterprise batch ready'):single.filename}</h2>
           <div className="metadata">
             {bulk?<>
               <span>FILES<strong>{bulk.uploaded}</strong></span>
