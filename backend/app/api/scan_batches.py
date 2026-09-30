@@ -1,0 +1,273 @@
+from datetime import datetime
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.api.auth import get_current_user
+from app.core.database import SessionLocal
+from app.models.configuration import Configuration
+from app.models.finding import Finding
+from app.models.scan import Scan
+from app.models.scan_batch import ScanBatch
+from app.models.scan_batch_item import ScanBatchItem
+from app.models.scan_configuration import ScanConfiguration
+from app.models.user import User
+from app.services.scan_service import process_configuration
+
+
+router = APIRouter(prefix="/api/scan-batches", tags=["Scan Batches"])
+
+ALLOWED_AI_MODES = {"None", "Local Llama", "NVIDIA NIM"}
+MAX_BATCH_ITEMS = 500
+
+
+class CreateBatchRequest(BaseModel):
+    configuration_ids: list[int]
+    ai_mode: str = "None"
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def _process_batch(batch_id: int, user_id: int):
+    db = SessionLocal()
+    try:
+        batch = db.query(ScanBatch).filter(
+            ScanBatch.id == batch_id,
+            ScanBatch.user_id == user_id,
+        ).first()
+        if not batch:
+            return
+
+        batch.status = "Running"
+        batch.started_at = datetime.utcnow()
+        db.commit()
+
+        items = (
+            db.query(ScanBatchItem)
+            .filter(ScanBatchItem.batch_id == batch.id)
+            .order_by(ScanBatchItem.id.asc())
+            .all()
+        )
+
+        for item in items:
+            item.status = "Running"
+            db.commit()
+
+            configuration = (
+                db.query(Configuration)
+                .filter(
+                    Configuration.id == item.configuration_id,
+                    Configuration.user_id == user_id,
+                )
+                .first()
+            )
+
+            if not configuration:
+                item.status = "Failed"
+                item.error_message = "Configuration not found or not owned by this user."
+                batch.failed_items += 1
+                db.commit()
+                continue
+
+            scan = Scan(
+                user_id=user_id,
+                status="Running",
+                ai_mode=batch.ai_mode,
+                started_at=datetime.utcnow(),
+            )
+            db.add(scan)
+            db.commit()
+            db.refresh(scan)
+
+            scan_configuration = ScanConfiguration(
+                scan_id=scan.id,
+                configuration_id=configuration.id,
+                vendor=configuration.detected_vendor,
+            )
+            db.add(scan_configuration)
+            db.commit()
+
+            try:
+                processing_result = process_configuration(configuration)
+                findings = processing_result["findings"]
+                scores = processing_result["scores"]
+                normalized = processing_result["normalized"]
+
+                scan_configuration.device_name = normalized.get("hostname")
+                scan_configuration.vendor = normalized.get("vendor") or configuration.detected_vendor
+
+                for finding_data in findings:
+                    db.add(Finding(
+                        scan_id=scan.id,
+                        rule_id=finding_data["rule_id"],
+                        title=finding_data["title"],
+                        description=finding_data["description"],
+                        severity=finding_data["severity"],
+                        category=finding_data["category"],
+                        framework=finding_data.get("framework"),
+                        control=finding_data.get("control"),
+                        evidence=finding_data.get("evidence"),
+                        remediation=finding_data.get("remediation"),
+                        status="Open",
+                    ))
+
+                scan.status = "Completed"
+                scan.risk_score = scores["risk_score"]
+                scan.compliance_score = scores["compliance_score"]
+                scan.total_findings = scores["total_findings"]
+                scan.high_findings = scores["high_findings"]
+                scan.medium_findings = scores["medium_findings"]
+                scan.low_findings = scores["low_findings"]
+                scan.completed_at = datetime.utcnow()
+
+                item.scan_id = scan.id
+                item.status = "Completed"
+                batch.completed_items += 1
+                db.commit()
+
+            except Exception as exc:
+                db.rollback()
+                scan = db.query(Scan).filter(Scan.id == scan.id).first()
+                item = db.query(ScanBatchItem).filter(ScanBatchItem.id == item.id).first()
+                batch = db.query(ScanBatch).filter(ScanBatch.id == batch_id).first()
+
+                if scan:
+                    scan.status = "Failed"
+                    scan.error_message = "Configuration processing failed."
+                    scan.completed_at = datetime.utcnow()
+
+                if item:
+                    item.scan_id = scan.id if scan else None
+                    item.status = "Failed"
+                    item.error_message = str(exc)[:500]
+
+                if batch:
+                    batch.failed_items += 1
+
+                db.commit()
+
+        batch = db.query(ScanBatch).filter(ScanBatch.id == batch_id).first()
+        if batch:
+            batch.completed_at = datetime.utcnow()
+            if batch.failed_items == 0:
+                batch.status = "Completed"
+            elif batch.completed_items == 0:
+                batch.status = "Failed"
+            else:
+                batch.status = "Partial"
+            db.commit()
+
+    finally:
+        db.close()
+
+
+@router.post("")
+def create_scan_batch(
+    request: CreateBatchRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ids = list(dict.fromkeys(request.configuration_ids))
+
+    if not ids:
+        raise HTTPException(status_code=400, detail="At least one configuration is required.")
+
+    if len(ids) > MAX_BATCH_ITEMS:
+        raise HTTPException(status_code=400, detail=f"A batch can contain at most {MAX_BATCH_ITEMS} configurations.")
+
+    if request.ai_mode not in ALLOWED_AI_MODES:
+        raise HTTPException(status_code=400, detail="Invalid AI mode.")
+
+    owned_count = (
+        db.query(Configuration)
+        .filter(
+            Configuration.user_id == current_user.id,
+            Configuration.id.in_(ids),
+        )
+        .count()
+    )
+
+    if owned_count != len(ids):
+        raise HTTPException(status_code=400, detail="One or more configurations are missing or not owned by this user.")
+
+    batch = ScanBatch(
+        user_id=current_user.id,
+        status="Queued",
+        ai_mode=request.ai_mode,
+        total_items=len(ids),
+    )
+    db.add(batch)
+    db.commit()
+    db.refresh(batch)
+
+    for configuration_id in ids:
+        db.add(ScanBatchItem(
+            batch_id=batch.id,
+            configuration_id=configuration_id,
+            status="Queued",
+        ))
+    db.commit()
+
+    background_tasks.add_task(_process_batch, batch.id, current_user.id)
+
+    return {
+        "batch_id": batch.id,
+        "status": batch.status,
+        "total_items": batch.total_items,
+        "ai_mode": batch.ai_mode,
+    }
+
+
+@router.get("/{batch_id}")
+def get_scan_batch(
+    batch_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    batch = (
+        db.query(ScanBatch)
+        .filter(
+            ScanBatch.id == batch_id,
+            ScanBatch.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not batch:
+        raise HTTPException(status_code=404, detail="Scan batch not found.")
+
+    items = (
+        db.query(ScanBatchItem)
+        .filter(ScanBatchItem.batch_id == batch.id)
+        .order_by(ScanBatchItem.id.asc())
+        .all()
+    )
+
+    return {
+        "batch_id": batch.id,
+        "status": batch.status,
+        "ai_mode": batch.ai_mode,
+        "total_items": batch.total_items,
+        "completed_items": batch.completed_items,
+        "failed_items": batch.failed_items,
+        "created_at": batch.created_at,
+        "started_at": batch.started_at,
+        "completed_at": batch.completed_at,
+        "items": [
+            {
+                "configuration_id": item.configuration_id,
+                "scan_id": item.scan_id,
+                "status": item.status,
+                "error_message": item.error_message,
+            }
+            for item in items
+        ],
+    }
