@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from app.api.auth import get_current_user
 from app.models.user import User
 from app.scanner.rules import RULES
-from app.scanner.standards import STANDARD_MAPPINGS
+from app.scanner.standards import CIS_MAPPING_STATUS, NIST_PUBLICATION, STANDARD_MAPPINGS
 
 
 router = APIRouter(prefix="/api/standards", tags=["Standards"])
@@ -29,6 +29,8 @@ def get_mappings(current_user: User = Depends(get_current_user)):
                 "framework": rule["framework"],
                 "control": rule["control"],
                 "nist_controls": STANDARD_MAPPINGS.get(rule_id, {}).get("nist_controls", []),
+                "mapping_type": STANDARD_MAPPINGS.get(rule_id, {}).get("mapping_type"),
+                "mapping_basis": STANDARD_MAPPINGS.get(rule_id, {}).get("basis"),
             }
             for rule_id, rule in RULES.items()
         ],
