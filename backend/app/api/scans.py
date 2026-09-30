@@ -788,7 +788,10 @@ def get_finding_ai_analysis(
     selected_mode = scan.ai_mode
 
     if selected_mode == "None":
-        selected_mode = "Local Llama"
+        raise HTTPException(
+            status_code=400,
+            detail="AI explanations are disabled for this scan."
+        )
 
     finding_data = {
         "rule_id": finding.rule_id,
@@ -936,12 +939,13 @@ def get_ai_analysis(
         .all()
     )
 
-    # Older scans may have ai_mode = "None".
-    # Use Local Llama as the default provider for those scans.
     selected_mode = scan.ai_mode
 
     if selected_mode == "None":
-        selected_mode = "Local Llama"
+        raise HTTPException(
+            status_code=400,
+            detail="AI explanations are disabled for this scan."
+        )
 
     if selected_mode == "NVIDIA NIM":
         from app.services.nvidia_ai_service import (
