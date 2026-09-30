@@ -299,34 +299,45 @@ function DashboardPage(){
   </>;
 }
 function UploadPage(){
-  const [file,setFile]=useState<File>();
+  const [files,setFiles]=useState<File[]>([]);
   const [drag,setDrag]=useState(false);
   const [result,setResult]=useState<any>();
+  const [batch,setBatch]=useState<any>();
   const [mode,setMode]=useState<AIMode>('NVIDIA NIM');
   const [phase,setPhase]=useState<'idle'|'uploading'|'scanning'>('idle');
   const [err,setErr]=useState('');
   const nav=useNavigate();
 
-  function choose(f?:File){
-    if(!f)return;
-    if(!['.txt','.cfg','.conf'].some(x=>f.name.toLowerCase().endsWith(x))){setErr('Use a .txt, .cfg, or .conf file.');return}
-    if(f.size>5*1024*1024){setErr('The file is larger than the 5 MB limit.');return}
+  function chooseMany(input:FileList|File[]){
+    const selected=Array.from(input);
+    if(!selected.length)return;
+    if(selected.length>500){setErr('A bulk upload can contain at most 500 configuration files.');return}
+    const invalid=selected.find(f=>!['.txt','.cfg','.conf'].some(x=>f.name.toLowerCase().endsWith(x)));
+    if(invalid){setErr(invalid.name+': use a .txt, .cfg, or .conf file.');return}
+    const oversized=selected.find(f=>f.size>5*1024*1024);
+    if(oversized){setErr(oversized.name+': file is larger than the 5 MB per-file limit.');return}
+    const total=selected.reduce((sum,f)=>sum+f.size,0);
+    if(total>100*1024*1024){setErr('The selected batch is larger than the 100 MB total limit.');return}
     setErr('');
     setResult(undefined);
-    setFile(f);
+    setBatch(undefined);
+    setFiles(selected);
   }
 
   async function upload(){
-    if(!file)return;
+    if(!files.length)return;
     setPhase('uploading');
     setErr('');
     try{
-      setResult(await withMinDelay(api.configurations.upload(file),650));
-    }catch(e){
-      setErr(errorMessage(e));
-    }finally{
-      setPhase('idle');
-    }
+      if(files.length===1){
+        const data=await withMinDelay(api.configurations.upload(files[0]),650);
+        setResult({kind:'single',data});
+      }else{
+        const data=await withMinDelay(api.configurations.bulkUpload(files),650);
+        setResult({kind:'bulk',data});
+      }
+    }catch(e){setErr(errorMessage(e))}
+    finally{setPhase('idle')}
   }
 
   async function scan(){
@@ -334,70 +345,77 @@ function UploadPage(){
     setPhase('scanning');
     setErr('');
     try{
-      const s=await withMinDelay(api.scans.create(result.configuration_id,mode),1100);
-      nav(`/scans/${s.scan_id}`);
-    }catch(e){
-      setErr(errorMessage(e));
-      setPhase('idle');
-    }
+      if(result.kind==='single'){
+        const s=await withMinDelay(api.scans.create(result.data.configuration_id,mode),1100);
+        nav('/scans/'+s.scan_id);
+        return;
+      }
+      const ids=(result.data.configurations||[]).map((item:any)=>item.configuration_id).filter(Boolean);
+      let current=await api.scanBatches.create(ids,mode);
+      setBatch(current);
+      while(current.status==='Queued'||current.status==='Running'){
+        await new Promise(resolve=>setTimeout(resolve,1500));
+        current=await api.scanBatches.get(current.batch_id);
+        setBatch(current);
+      }
+    }catch(e){setErr(errorMessage(e))}
+    finally{setPhase('idle')}
   }
 
   const busy=phase!=='idle';
+  const totalBytes=files.reduce((sum,f)=>sum+f.size,0);
+  const bulk=result?.kind==='bulk'?result.data:undefined;
+  const single=result?.kind==='single'?result.data:undefined;
+  const vendorSummary=bulk?Array.from(new Set((bulk.configurations||[]).map((item:any)=>item.detected_vendor||'Unknown'))).join(', '):'';
 
   return <>
-    <PageTitle eyebrow="INGEST CONFIGURATION" title="Upload a configuration" body="Validate a device configuration, choose the explanation layer, then run deterministic security checks."/>
-
+    <PageTitle eyebrow="INGEST CONFIGURATION" title="Upload configurations" body="Validate one configuration or a batch of up to 500 files, then run deterministic security checks."/>
     <div className="upload-layout">
       <div className="panel upload-panel">
-        <div
-          className={`dropzone ${drag?'drag':''} ${file?'has-file':''}`}
+        <div className={'dropzone '+(drag?'drag ':'')+(files.length?'has-file':'')}
           onDragOver={e=>{e.preventDefault();setDrag(true)}}
           onDragLeave={()=>setDrag(false)}
-          onDrop={e=>{e.preventDefault();setDrag(false);choose(e.dataTransfer.files[0])}}
-        >
-          {file?<CheckCircle2 size={36}/>:<UploadCloud size={36}/>}
-          <span className="eyebrow">{file?'CONFIGURATION READY':'STEP 1 · CONFIGURATION'}</span>
-          <h3>{file?file.name:'Drop configuration here'}</h3>
-          <p>{file?`${(file.size/1024).toFixed(1)} KB · ready for validation`:'TXT, CFG, or CONF · maximum 5 MB'}</p>
-          <label className="secondary">{file?'Choose another file':'Browse files'}<input type="file" accept=".txt,.cfg,.conf" hidden onChange={e=>choose(e.target.files?.[0])}/></label>
+          onDrop={e=>{e.preventDefault();setDrag(false);chooseMany(e.dataTransfer.files)}}>
+          {files.length?<CheckCircle2 size={36}/>:<UploadCloud size={36}/>}
+          <span className="eyebrow">{files.length?'CONFIGURATIONS READY':'STEP 1 · CONFIGURATION'}</span>
+          <h3>{files.length===1?files[0].name:files.length>1?files.length+' configuration files selected':'Drop configuration files here'}</h3>
+          <p>{files.length?(totalBytes/1024).toFixed(1)+' KB total · ready for encrypted upload':'TXT, CFG, or CONF · 5 MB each · up to 500 files / 100 MB per batch'}</p>
+          <label className="secondary">{files.length?'Choose different files':'Browse files'}<input type="file" multiple accept=".txt,.cfg,.conf" hidden onChange={e=>e.target.files&&chooseMany(e.target.files)}/></label>
         </div>
-
         {err&&<ErrorBox message={err}/>}
-
-        {!result&&file&&<button className="primary full" onClick={upload} disabled={busy}>
-          {phase==='uploading'?<><RefreshCw className="spin" size={16}/>Validating configuration…</>:'Validate & upload configuration'}
+        {!result&&files.length>0&&<button className="primary full" onClick={upload} disabled={busy}>
+          {phase==='uploading'?<><RefreshCw className="spin" size={16}/>Encrypting & validating…</>:'Validate & upload '+(files.length>1?files.length+' configurations':'configuration')}
         </button>}
       </div>
 
-      <div className={`panel result-panel ${!result?'result-panel-pending':''}`}>
-        {!result
-          ? <div className="upload-awaiting"><ShieldCheck size={30}/><span className="eyebrow">STEP 2 · SECURITY SCAN</span><h2>Waiting for a validated configuration</h2><p>Vendor detection and scan controls will appear here after upload verification.</p></div>
-          : <>
-            <div className="success-line"><CheckCircle2/>Configuration verified</div>
-            <h2>{result.filename}</h2>
-
-            <div className="metadata">
-              <span>SIZE<strong>{(result.file_size/1024).toFixed(1)} KB</strong></span>
-              <span>VENDOR<strong>{result.detected_vendor||'Unknown'}</strong></span>
-              <span>CONFIGURATION ID<strong>#{result.configuration_id}</strong></span>
-              <span>SHA-256<strong className="hash">{result.file_hash}</strong></span>
-            </div>
-
-            <div className="provider">
-              <span className="eyebrow">STEP 2 · EXPLANATION PROVIDER</span>
-              <p className="provider-note">Findings are determined by NetGuard rules. AI is used only to explain detected evidence.</p>
-              {(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=><button className={mode===x?'selected':''} key={x} onClick={()=>setMode(x)} disabled={busy}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}</button>)}
-            </div>
-
-            <button className="primary full scan-button" onClick={scan} disabled={busy}>
-              {phase==='scanning'?<><RefreshCw className="spin" size={16}/>Running deterministic checks…</>:<>Start security scan<ArrowUpRight size={17}/></>}
-            </button>
-
-            {phase==='scanning'&&<div className="operation-progress" role="status">
-              <div className="operation-progress-bar"><span/></div>
-              <div><b>Analyzing configuration</b><small>Parsing evidence, evaluating deterministic controls, and preparing verified results.</small></div>
-            </div>}
-          </>}
+      <div className={'panel result-panel '+(!result?'result-panel-pending':'')}>
+        {!result?<div className="upload-awaiting"><ShieldCheck size={30}/><span className="eyebrow">STEP 2 · SECURITY SCAN</span><h2>Waiting for validated configuration data</h2><p>Vendor detection and scan controls will appear after upload verification.</p></div>:<>
+          <div className="success-line"><CheckCircle2/>{bulk?bulk.uploaded+' configurations verified':'Configuration verified'}</div>
+          <h2>{bulk?'Enterprise batch ready':single.filename}</h2>
+          <div className="metadata">
+            {bulk?<>
+              <span>FILES<strong>{bulk.uploaded}</strong></span>
+              <span>TOTAL SIZE<strong>{(bulk.total_bytes/1024/1024).toFixed(2)} MB</strong></span>
+              <span>VENDORS<strong>{vendorSummary||'Unknown'}</strong></span>
+              <span>PROCESSING<strong>Background batch</strong></span>
+            </>:<>
+              <span>SIZE<strong>{(single.file_size/1024).toFixed(1)} KB</strong></span>
+              <span>VENDOR<strong>{single.detected_vendor||'Unknown'}</strong></span>
+              <span>CONFIGURATION ID<strong>#{single.configuration_id}</strong></span>
+              <span>SHA-256<strong className="hash">{single.file_hash}</strong></span>
+            </>}
+          </div>
+          <div className="provider">
+            <span className="eyebrow">STEP 2 · EXPLANATION PROVIDER</span>
+            <p className="provider-note">Findings are determined by NetGuard rules. AI is used only to explain detected evidence.</p>
+            {(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=><button className={mode===x?'selected':''} key={x} onClick={()=>setMode(x)} disabled={busy}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}</button>)}
+          </div>
+          <button className="primary full scan-button" onClick={scan} disabled={busy}>
+            {phase==='scanning'?<><RefreshCw className="spin" size={16}/>{bulk?'Processing batch…':'Running deterministic checks…'}</>:<>Start {bulk?bulk.uploaded+'-configuration batch scan':'security scan'}<ArrowUpRight size={17}/></>}
+          </button>
+          {phase==='scanning'&&<div className="operation-progress" role="status"><div className="operation-progress-bar"><span/></div><div><b>{bulk?'Processing enterprise batch':'Analyzing configuration'}</b><small>{batch?(batch.completed_items||0)+' completed · '+(batch.failed_items||0)+' failed · '+batch.total_items+' total':'Parsing evidence, evaluating deterministic controls, and preparing verified results.'}</small></div></div>}
+          {batch&&phase==='idle'&&<div className="operation-progress" role="status"><div><b>Batch {batch.status}</b><small>{batch.completed_items||0} completed · {batch.failed_items||0} failed · {batch.total_items} total</small></div><button className="secondary" onClick={()=>nav('/history')}>Open scan history</button></div>}
+        </>}
       </div>
     </div>
   </>;
