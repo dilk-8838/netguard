@@ -306,7 +306,12 @@ function UploadPage(){
   const [mode,setMode]=useState<AIMode>('NVIDIA NIM');
   const [phase,setPhase]=useState<'idle'|'uploading'|'scanning'>('idle');
   const [err,setErr]=useState('');
+  const [providerStatus,setProviderStatus]=useState<any>();
   const nav=useNavigate();
+
+  useEffect(()=>{
+    api.aiProviders().then(setProviderStatus).catch(()=>setProviderStatus(undefined));
+  },[]);
 
   function chooseMany(input:FileList|File[]){
     const selected=Array.from(input);
@@ -391,6 +396,7 @@ function UploadPage(){
           <span className="eyebrow">{files.length?'CONFIGURATIONS READY':'STEP 1 · CONFIGURATION'}</span>
           <h3>{files.length===1?files[0].name:files.length>1?files.length+' configuration files selected':'Drop configuration files here'}</h3>
           <p>{files.length?(totalBytes/1024).toFixed(1)+' KB total · ready for encrypted upload':'TXT, CFG, or CONF · up to 500 files, or one multi-device bundle up to 100 MB'}</p>
+          {!files.length&&<small className="provider-note">For arbitrary multi-device exports, separate devices with: ===== NETGUARD DEVICE: device-name =====</small>}
           <label className="secondary">{files.length?'Choose different files':'Browse files'}<input type="file" multiple accept=".txt,.cfg,.conf" hidden onChange={e=>e.target.files&&chooseMany(e.target.files)}/></label>
         </div>
         {err&&<ErrorBox message={err}/>}
@@ -419,7 +425,10 @@ function UploadPage(){
           <div className="provider">
             <span className="eyebrow">STEP 2 · EXPLANATION PROVIDER</span>
             <p className="provider-note">Findings are determined by NetGuard rules. AI is used only to explain detected evidence.</p>
-            {(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=><button className={mode===x?'selected':''} key={x} onClick={()=>setMode(x)} disabled={busy}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}</button>)}
+            {(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=>{
+              const unavailable=x==='Local Llama' && providerStatus?.local_llama?.available===false;
+              return <button className={mode===x?'selected':''} key={x} onClick={()=>!unavailable&&setMode(x)} disabled={busy||unavailable}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}{unavailable&&<Badge tone="neutral">Unavailable</Badge>}</button>
+            })}
           </div>
           <button className="primary full scan-button" onClick={scan} disabled={busy}>
             {phase==='scanning'?<><RefreshCw className="spin" size={16}/>{bulk?'Processing batch…':'Running deterministic checks…'}</>:<>Start {bulk?bulk.uploaded+'-configuration batch scan':'security scan'}<ArrowUpRight size={17}/></>}
