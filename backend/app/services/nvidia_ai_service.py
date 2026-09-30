@@ -2,6 +2,7 @@ from fastapi import HTTPException
 from openai import OpenAI
 
 from app.core.config import settings
+from app.core.redaction import redact_sensitive_text
 from app.services.ai_validation import validate_ai_explanation
 
 
@@ -69,24 +70,24 @@ def limit_text(value: str, max_length: int = 4000) -> str:
 
 def generate_nvidia_finding_explanation(finding: dict) -> dict:
     title = limit_text(
-        finding.get("title", "Security finding"),
+        redact_sensitive_text(finding.get("title", "Security finding")),
         500
     )
 
     description = limit_text(
-        finding.get("description", ""),
+        redact_sensitive_text(finding.get("description", "")),
         4000
     )
 
     severity = finding.get("severity", "Unknown")
 
     evidence = limit_text(
-        finding.get("evidence", ""),
+        redact_sensitive_text(finding.get("evidence", "")),
         4000
     )
 
     remediation = limit_text(
-        finding.get("remediation", ""),
+        redact_sensitive_text(finding.get("remediation", "")),
         4000
     )
 
