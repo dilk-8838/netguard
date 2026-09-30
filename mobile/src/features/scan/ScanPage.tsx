@@ -297,10 +297,10 @@ export function ScanPage() {
       <div className="step-heading"><span className="step-index">02</span><div><p className="eyebrow">STEP 2</p><h2>Choose AI provider</h2></div></div>
       <div className="ai-mode-list">
         {AI_MODES.map((option) => {
-          const localUnavailable = option === 'Local Llama' && providerStatus?.local_llama?.available === false;
+          const localUnavailable = option === 'Local Llama' && providerStatus?.local_llama?.available === false && providerStatus?.local_llama?.client_fallback !== true;
           return <button type="button" key={option} className={`ai-mode-card${mode === option ? ' selected' : ''}`} onClick={() => !localUnavailable && setMode(option)} disabled={localUnavailable}>
             <span className={`radio-mark${mode === option ? ' checked' : ''}`}>{mode === option && <Check size={12} />}</span>
-            <span><strong>{option}</strong><small>{localUnavailable ? 'Private Ollama endpoint unavailable' : option === 'None' ? 'Deterministic findings only' : 'Generate explanation after findings exist'}</small></span>
+            <span><strong>{option}</strong><small>{localUnavailable ? 'Ollama unavailable' : option === 'Local Llama' && providerStatus?.local_llama?.available === false ? 'Uses Ollama running on this analyst device' : option === 'None' ? 'Deterministic findings only' : 'Generate explanation after findings exist'}</small></span>
           </button>;
         })}
       </div>
