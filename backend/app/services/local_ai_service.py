@@ -148,7 +148,15 @@ VERIFICATION:
 """
 
     try:
-        client = ollama.Client(host=settings.ollama_base_url)
+        headers = {}
+        if settings.ollama_api_key:
+            headers["Authorization"] = f"Bearer {settings.ollama_api_key}"
+
+        client = ollama.Client(
+            host=settings.ollama_base_url,
+            headers=headers or None,
+            timeout=120.0,
+        )
         response = client.chat(
             model=settings.ollama_model,
             messages=[
