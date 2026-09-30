@@ -345,13 +345,37 @@ function UploadPage(){
   const nav=useNavigate();
 
   useEffect(()=>{
-    api.aiProviders().then(setProviderStatus).catch(()=>setProviderStatus(undefined));
+    api.aiProviders().then(status=>{
+      setProviderStatus(status);
+      if(mode==='Llama 3.2' && status?.llama_3_2?.available===false)setMode('None');
+    }).catch(()=>setProviderStatus(undefined));
+
+    const onQuota=(event:Event)=>{
+      const detail=(event as CustomEvent).detail||{};
+      setProviderStatus((current:any)=>({
+        ...(current||{}),
+        llama_3_2:{
+          ...(current?.llama_3_2||{}),
+          configured:true,
+          available:false,
+          quota_exhausted:true,
+          disabled_until:detail.disabled_until||null,
+          detail:detail.message||'Daily Cloudflare Workers AI quota is exhausted.'
+        }
+      }));
+      setMode(current=>current==='Llama 3.2'?'None':current);
+      setErr(detail.message||'Llama 3.2 is disabled until the daily Cloudflare quota resets.');
+    };
+    window.addEventListener('netguard:llama-quota',onQuota as EventListener);
+
     if(!restored?.batch){
       api.scanBatches.list().then(rows=>{
         const active=rows.find(item=>item.status==='Queued'||item.status==='Running');
         if(active)setBatch(active);
       }).catch(()=>{});
     }
+
+    return()=>window.removeEventListener('netguard:llama-quota',onQuota as EventListener);
   },[]);
 
   useEffect(()=>{
