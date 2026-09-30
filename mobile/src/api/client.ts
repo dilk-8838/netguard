@@ -170,10 +170,39 @@ function normalizeFinding(value: unknown): FindingRecord {
 function normalizeDashboard(value: unknown): DashboardResponse {
   const record = asRecord(value, 'dashboard');
   const latest = record.latest_scan === null ? null : normalizeScan(record.latest_scan as BackendDashboardResponse['latest_scan']);
+
+  let enterprise: DashboardResponse['enterprise'];
+  if (record.enterprise && typeof record.enterprise === 'object' && !Array.isArray(record.enterprise)) {
+    const enterpriseRecord = record.enterprise as ApiRecord;
+    let latestBatch: ScanBatchRecord | null | undefined;
+    if (enterpriseRecord.latest_batch === null) {
+      latestBatch = null;
+    } else if (enterpriseRecord.latest_batch && typeof enterpriseRecord.latest_batch === 'object' && !Array.isArray(enterpriseRecord.latest_batch)) {
+      const batch = enterpriseRecord.latest_batch as ApiRecord;
+      latestBatch = {
+        ...batch,
+        batch_id: requiredId(batch.batch_id, 'batch_id'),
+        total_items: Number(batch.total_items ?? 0),
+        completed_items: Number(batch.completed_items ?? 0),
+        failed_items: Number(batch.failed_items ?? 0),
+      } as ScanBatchRecord;
+    }
+
+    enterprise = {
+      total_batches: Number(enterpriseRecord.total_batches ?? 0),
+      active_batches: Number(enterpriseRecord.active_batches ?? 0),
+      total_devices_queued: Number(enterpriseRecord.total_devices_queued ?? 0),
+      latest_batch: latestBatch,
+    };
+  }
+
   return {
     total_scans: Number(record.total_scans),
     total_findings: Number(record.total_findings),
     high_findings: Number(record.high_findings),
+    average_security_score: record.average_security_score == null ? null : Number(record.average_security_score),
+    average_compliance_score: record.average_compliance_score == null ? null : Number(record.average_compliance_score),
+    enterprise,
     latest_scan: latest,
   };
 }
