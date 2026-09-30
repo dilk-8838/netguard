@@ -108,15 +108,11 @@ async def security_middleware(
 
     if request.method in {"POST", "PUT", "PATCH", "DELETE"} and session_token:
         origin = request.headers.get("origin")
-        fetch_site = request.headers.get("sec-fetch-site")
 
-        if fetch_site == "cross-site":
-            return JSONResponse(
-                status_code=403,
-                content={"detail": "Cross-site state-changing request blocked."}
-            )
-
-        if origin and origin not in allowed_cors_origins:
+        # The production frontend (Vercel) and API (Render) intentionally use
+        # different origins. Protect state-changing requests by requiring the
+        # browser Origin to match an explicitly trusted NetGuard frontend.
+        if not origin or origin not in allowed_cors_origins:
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Request origin is not allowed."}
