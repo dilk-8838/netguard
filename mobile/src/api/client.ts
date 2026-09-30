@@ -359,7 +359,7 @@ export const api = {
   getDashboard: async () => normalizeDashboard(await requestJson<BackendDashboardResponse>('/api/scans/dashboard')),
   getScans: async () => asArray(await requestJson<unknown>('/api/scans'), 'scans').map((scan) => normalizeScan(scan as BackendScanRecord)),
   getScan: async (scanId: string) => normalizeScan(await requestJson<BackendScanRecord>(`/api/scans/${encode(scanId)}`)),
-  startScan: async (configurationId: string, aiMode: 'None' | 'Local Llama' | 'NVIDIA NIM') => {
+  startScan: async (configurationId: string, aiMode: 'None' | 'Llama 3.2' | 'Local Llama' | 'NVIDIA NIM') => {
     const params = new URLSearchParams({ configuration_id: configurationId, ai_mode: aiMode });
     return normalizeScan(await requestJson<BackendScanRecord>(`/api/scans?${params.toString()}`, { method: 'POST' }));
   },
@@ -367,23 +367,10 @@ export const api = {
     const response = asRecord(await requestJson<BackendFindingsResponse>(`/api/scans/${encode(scanId)}/findings`), 'findings');
     return asArray(response.findings, 'findings').map(normalizeFinding);
   },
-  getFindingAi: async (scanId: string, findingId: string) => {
-    const initial = asRecord(
-      await requestJson<unknown>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}/ai`),
-      'AI finding',
-    );
-
-    if (initial.requires_local_ollama === true && initial.local_ollama) {
-      const localPayload = asRecord(initial.local_ollama, 'Local Ollama request');
-      const content = await runClientLocalOllama(localPayload);
-      return normalizeFindingAi(await requestJson<BackendFindingAiResponse>(
-        `/api/scans/${encode(scanId)}/findings/${encode(findingId)}/ai/local-result`,
-        { method: 'POST', body: JSON.stringify({ content }) },
-      ));
-    }
-
-    return normalizeFindingAi(initial as unknown as BackendFindingAiResponse);
-  },
+  getFindingAi: async (scanId: string, findingId: string) =>
+    normalizeFindingAi(await requestJson<BackendFindingAiResponse>(
+      `/api/scans/${encode(scanId)}/findings/${encode(findingId)}/ai`,
+    )),
   updateFindingStatus: async (scanId: string, findingId: string, status: FindingStatus) => normalizeFinding(await requestJson<BackendFindingRecord>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}?status=${encode(status)}`, { method: 'PATCH' })),
   getReport: (scanId: string) => requestJson<unknown>(`/api/scans/${encode(scanId)}/report`),
   getReportPdf: async (scanId: string) => {
@@ -408,7 +395,7 @@ export const api = {
       } as ScanBatchRecord;
     });
   },
-  createScanBatch: async (configurationIds: string[], aiMode: 'None' | 'Local Llama' | 'NVIDIA NIM') => {
+  createScanBatch: async (configurationIds: string[], aiMode: 'None' | 'Llama 3.2' | 'Local Llama' | 'NVIDIA NIM') => {
     const payload = await requestJson<unknown>('/api/scan-batches', {
       method: 'POST',
       body: JSON.stringify({ configuration_ids: configurationIds.map((value) => Number(value)), ai_mode: aiMode }),
