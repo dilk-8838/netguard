@@ -4,7 +4,7 @@ import json
 
 from pydantic import BaseModel
 from app.scanner.rules import RULES
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from app.models.scan_configuration import ScanConfiguration
 from app.models.finding import Finding
 from app.api.auth import get_current_user
 from app.services.scan_service import process_configuration
+from app.services.report_pdf import build_scan_report_pdf
 
 
 router = APIRouter(
@@ -656,6 +657,32 @@ def get_scan_report(
             for finding in findings
         ]
     }
+
+@router.get("/{scan_id}/report.pdf")
+def get_scan_report_pdf(
+    scan_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    report = get_scan_report(
+        scan_id=scan_id,
+        current_user=current_user,
+        db=db
+    )
+    pdf_bytes = build_scan_report_pdf(report)
+
+    scan_number = report["report"].get("scan_number") or scan_id
+    filename = f"netguard-scan-{scan_number}-report.pdf"
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store"
+        }
+    )
+
 
 # UPDATE FINDING STATUS
 @router.patch("/{scan_id}/findings/{finding_id}")
