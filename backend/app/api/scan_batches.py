@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from app.models.scan_batch_item import ScanBatchItem
 from app.models.scan_configuration import ScanConfiguration
 from app.models.user import User
 from app.services.scan_service import process_configuration
+from app.services.report_pdf import build_batch_report_pdf
 
 
 router = APIRouter(prefix="/api/scan-batches", tags=["Scan Batches"])
@@ -271,3 +272,99 @@ def get_scan_batch(
             for item in items
         ],
     }
+
+
+@router.get("/{batch_id}/report.pdf")
+def get_scan_batch_report_pdf(
+    batch_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    batch = (
+        db.query(ScanBatch)
+        .filter(
+            ScanBatch.id == batch_id,
+            ScanBatch.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not batch:
+        raise HTTPException(status_code=404, detail="Scan batch not found.")
+
+    items = (
+        db.query(ScanBatchItem)
+        .filter(ScanBatchItem.batch_id == batch.id)
+        .order_by(ScanBatchItem.id.asc())
+        .all()
+    )
+
+    devices = []
+    for item in items:
+        configuration = (
+            db.query(Configuration)
+            .filter(
+                Configuration.id == item.configuration_id,
+                Configuration.user_id == current_user.id,
+            )
+            .first()
+        )
+
+        scan = None
+        scan_configuration = None
+        if item.scan_id:
+            scan = (
+                db.query(Scan)
+                .filter(
+                    Scan.id == item.scan_id,
+                    Scan.user_id == current_user.id,
+                )
+                .first()
+            )
+            scan_configuration = (
+                db.query(ScanConfiguration)
+                .filter(ScanConfiguration.scan_id == item.scan_id)
+                .first()
+            )
+
+        devices.append({
+            "configuration_id": item.configuration_id,
+            "scan_id": item.scan_id,
+            "filename": configuration.filename if configuration else None,
+            "device_name": scan_configuration.device_name if scan_configuration else None,
+            "vendor": (
+                scan_configuration.vendor
+                if scan_configuration and scan_configuration.vendor
+                else configuration.detected_vendor if configuration else None
+            ),
+            "status": item.status,
+            "security_score": scan.risk_score if scan else None,
+            "compliance_score": scan.compliance_score if scan else None,
+            "total_findings": scan.total_findings if scan else None,
+            "error_message": item.error_message,
+        })
+
+    payload = {
+        "batch": {
+            "batch_id": batch.id,
+            "status": batch.status,
+            "ai_mode": batch.ai_mode,
+            "total_items": batch.total_items,
+            "completed_items": batch.completed_items,
+            "failed_items": batch.failed_items,
+            "created_at": batch.created_at,
+            "started_at": batch.started_at,
+            "completed_at": batch.completed_at,
+        },
+        "devices": devices,
+    }
+
+    pdf_bytes = build_batch_report_pdf(payload)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="netguard-batch-{batch.id}-report.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
