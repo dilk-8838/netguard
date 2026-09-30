@@ -4266,11 +4266,9 @@ function PolicyStudioPage() {
                 </small>
 
                 <strong>
-                  {
-                    evaluation
-                      .compliance_score
-                  }%
+                  {evaluation.compliance_score === null ? '—' : evaluation.compliance_score + '%'}
                 </strong>
+                <small>{evaluation.score_basis}</small>
 
               </div>
 
@@ -4311,12 +4309,19 @@ function PolicyStudioPage() {
                 </small>
 
                 <strong className="red">
-                  {
-                    evaluation
-                      .failed_controls
-                  }
+                  {evaluation.failed_controls}
                 </strong>
 
+              </div>
+
+              <div className="metric">
+                <small>UNKNOWN</small>
+                <strong>{evaluation.unknown_controls}</strong>
+              </div>
+
+              <div className="metric">
+                <small>NOT APPLICABLE</small>
+                <strong>{evaluation.not_applicable_controls}</strong>
               </div>
 
             </div>
@@ -4368,11 +4373,8 @@ function PolicyStudioPage() {
                           }
                         </b>
 
-                        <small>
-                          {
-                            result.control
-                          }
-                        </small>
+                        <small>{result.control}</small>
+                        {result.reason && <small>{result.reason}</small>}
                       </td>
 
                       <td>
@@ -4396,10 +4398,11 @@ function PolicyStudioPage() {
                       <td>
                         <Badge
                           tone={
-                            result.status ===
-                            'Pass'
+                            result.status === 'Pass'
                               ? 'green'
-                              : 'high'
+                              : result.status === 'Fail'
+                                ? 'high'
+                                : 'neutral'
                           }
                         >
                           {
