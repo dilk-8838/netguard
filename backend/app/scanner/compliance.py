@@ -226,24 +226,32 @@ COMPLIANCE_RULES = [
 
 def run_compliance_checks(normalized_config: dict) -> list:
     findings = []
+    vendor = normalized_config.get("vendor")
 
-    for rule in COMPLIANCE_RULES:
+    for rule in [
+        check_telnet,
+        check_ssh_disabled,
+        check_logging_disabled,
+        check_http_management,
+    ]:
         finding = rule(normalized_config)
-
         if finding:
             findings.append(finding)
 
-    findings.extend(
-        check_interfaces(normalized_config)
-    )
+    if vendor == "Cisco":
+        for rule in [
+            check_password_encryption,
+            check_vty_authentication,
+            check_enable_secret,
+            check_logging_configuration,
+        ]:
+            finding = rule(normalized_config)
+            if finding:
+                findings.append(finding)
 
-    findings.extend(
-        check_cdp(normalized_config)
-    )
+        findings.extend(check_cdp(normalized_config))
+        findings.extend(check_interface_ip(normalized_config))
 
-    findings.extend(
-        check_interface_ip(normalized_config)
-    )
-    
+    findings.extend(check_interfaces(normalized_config))
 
     return findings
