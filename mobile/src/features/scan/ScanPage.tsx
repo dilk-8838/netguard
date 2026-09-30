@@ -32,6 +32,7 @@ export function ScanPage() {
   const [bulkFiles, setBulkFiles] = useState<File[]>([]);
   const [bulkRunning, setBulkRunning] = useState(false);
   const [bulkBatch, setBulkBatch] = useState<ScanBatchRecord | null>(null);
+  const [bundleConfigIds, setBundleConfigIds] = useState<string[]>([]);
 
   const loadConfigs = useCallback(async () => {
     setLoadingConfigs(true); setConfigError(null);
@@ -57,8 +58,26 @@ export function ScanPage() {
     setFileLabel(file.name); setFileSize(file.size);
     try {
       const uploaded = await withMinDelay(api.uploadConfiguration(file), 650);
+
+      if (uploaded.bundle_detected && uploaded.configurations && uploaded.configurations.length > 1) {
+        const ids = uploaded.configurations
+          .map((item) => configId(item))
+          .filter((value): value is string => Boolean(value));
+
+        setConfigs((current) => [
+          ...uploaded.configurations!,
+          ...current.filter((item) => !ids.includes(configId(item) || '')),
+        ]);
+        setBundleConfigIds(ids);
+        setSelectedId('');
+        setDetectedVendor(null);
+        setMessage(ids.length + ' device configurations detected inside one uploaded file.');
+        return;
+      }
+
       const id = configId(uploaded);
       if (!id) throw new Error('Upload response did not include the documented configuration_id needed to start a scan.');
+      setBundleConfigIds([]);
       setConfigs((current) => [uploaded, ...current.filter((item) => configId(item) !== id)]);
       setSelectedId(id);
       setDetectedVendor(typeof uploaded.vendor === 'string' ? uploaded.vendor : null);
@@ -135,9 +154,24 @@ export function ScanPage() {
   }
 
   async function startScan() {
-    if (!selectedId) return;
+    if (!selectedId && bundleConfigIds.length === 0) return;
     setScanning(true); setActionError(null); setCompleted(null); setCounts(null);
     try {
+      if (bundleConfigIds.length > 1) {
+        let current = await api.createScanBatch(bundleConfigIds, mode);
+        setBulkBatch(current);
+
+        while (current.status === 'Queued' || current.status === 'Running') {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          current = await api.getScanBatch(current.batch_id);
+          setBulkBatch(current);
+        }
+
+        setMessage('Bundle scan finished with status: ' + current.status + '.');
+        await loadConfigs();
+        return;
+      }
+
       const result = await withMinDelay(api.startScan(selectedId, mode), 1100);
       setCompleted(result);
       if (result.scan_id) {
@@ -185,6 +219,7 @@ export function ScanPage() {
         })}
       </div>}
       {selected && <div className="selected-config-note"><ShieldCheck size={15} /> Selected configuration is ready for a deterministic scan.</div>}
+      {bundleConfigIds.length > 1 && <div className="selected-config-note"><ShieldCheck size={15} /> Single-file bundle ready: {bundleConfigIds.length} device configurations will be scanned as one batch.</div>}
     </Panel>
 
     <Panel className="scan-step-panel">
@@ -221,8 +256,8 @@ export function ScanPage() {
       <p className="muted-copy">NetGuard’s rule engine evaluates configuration evidence. No configuration changes are applied to a device.</p>
       {actionError && <div className="inline-error" role="alert">{actionError}</div>}
       {message && <SuccessNotice>{message}</SuccessNotice>}
-      <button type="button" className="button button-primary button-wide start-button" disabled={!selectedId || scanning || uploading} onClick={() => void startScan()}>
-        {scanning ? <><LoaderCircle size={18} className="spin" /> Running deterministic checks…</> : <><ShieldCheck size={18} /> Start deterministic scan</>}
+      <button type="button" className="button button-primary button-wide start-button" disabled={(!selectedId && bundleConfigIds.length === 0) || scanning || uploading} onClick={() => void startScan()}>
+        {scanning ? <><LoaderCircle size={18} className="spin" /> {bundleConfigIds.length > 1 ? 'Processing device bundle…' : 'Running deterministic checks…'}</> : <><ShieldCheck size={18} /> {bundleConfigIds.length > 1 ? 'Start ' + bundleConfigIds.length + '-device bundle scan' : 'Start deterministic scan'}</>}
       </button>
       {scanning && <div className="scan-processing-note" role="status">
         <div className="processing-track"><span /></div>
