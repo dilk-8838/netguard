@@ -47,9 +47,8 @@ def check_ssh_disabled(normalized_config: dict) -> dict | None:
     management = normalized_config.get("management", {})
 
     ssh = management.get("ssh")
-    telnet = management.get("telnet")
 
-    if ssh is False and telnet is False:
+    if ssh is False:
         return create_finding(
             "SSH-001",
             evidence=(normalized_config.get("evidence", {}).get("ssh") or normalized_config.get("evidence", {}).get("management") or "Secure SSH management access is explicitly disabled.")
