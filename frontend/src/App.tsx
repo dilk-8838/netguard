@@ -314,8 +314,10 @@ function UploadPage(){
     if(selected.length>500){setErr('A bulk upload can contain at most 500 configuration files.');return}
     const invalid=selected.find(f=>!['.txt','.cfg','.conf'].some(x=>f.name.toLowerCase().endsWith(x)));
     if(invalid){setErr(invalid.name+': use a .txt, .cfg, or .conf file.');return}
-    const oversized=selected.find(f=>f.size>5*1024*1024);
-    if(oversized){setErr(oversized.name+': file is larger than the 5 MB per-file limit.');return}
+    const oversized=selected.length===1
+      ? selected.find(f=>f.size>100*1024*1024)
+      : selected.find(f=>f.size>5*1024*1024);
+    if(oversized){setErr(selected.length===1?oversized.name+': single bundle file is larger than the 100 MB limit.':oversized.name+': file is larger than the 5 MB per-file limit.');return}
     const total=selected.reduce((sum,f)=>sum+f.size,0);
     if(total>100*1024*1024){setErr('The selected batch is larger than the 100 MB total limit.');return}
     setErr('');
@@ -388,7 +390,7 @@ function UploadPage(){
           {files.length?<CheckCircle2 size={36}/>:<UploadCloud size={36}/>}
           <span className="eyebrow">{files.length?'CONFIGURATIONS READY':'STEP 1 · CONFIGURATION'}</span>
           <h3>{files.length===1?files[0].name:files.length>1?files.length+' configuration files selected':'Drop configuration files here'}</h3>
-          <p>{files.length?(totalBytes/1024).toFixed(1)+' KB total · ready for encrypted upload':'TXT, CFG, or CONF · 5 MB each · up to 500 files / 100 MB per batch'}</p>
+          <p>{files.length?(totalBytes/1024).toFixed(1)+' KB total · ready for encrypted upload':'TXT, CFG, or CONF · up to 500 files, or one multi-device bundle up to 100 MB'}</p>
           <label className="secondary">{files.length?'Choose different files':'Browse files'}<input type="file" multiple accept=".txt,.cfg,.conf" hidden onChange={e=>e.target.files&&chooseMany(e.target.files)}/></label>
         </div>
         {err&&<ErrorBox message={err}/>}
