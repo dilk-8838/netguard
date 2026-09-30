@@ -64,14 +64,23 @@ async def upload_configuration(
 
     file_content = await file.read()
 
-    if len(file_content) > MAX_FILE_SIZE:
-        raise HTTPException(status_code=413, detail="File size exceeds the 5 MB limit.")
+    if len(file_content) > MAX_BULK_TOTAL_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="A single bundle file cannot exceed the 100 MB batch limit."
+        )
 
     if not file_content:
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
     config_text = file_content.decode("utf-8", errors="ignore")
     device_configs = split_configuration_bundle(config_text)
+
+    if len(device_configs) == 1 and len(file_content) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="A single device configuration cannot exceed 5 MB. Larger files must contain a detectable multi-device bundle."
+        )
 
     if len(device_configs) > MAX_DEVICES_PER_BUNDLE:
         raise HTTPException(
@@ -84,6 +93,13 @@ async def upload_configuration(
 
     for index, device_text in enumerate(device_configs, start=1):
         encoded = device_text.encode("utf-8")
+
+        if len(encoded) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Device configuration #{index} exceeds the 5 MB per-device limit."
+            )
+
         file_hash = hashlib.sha256(encoded).hexdigest()
         detected_vendor = detect_vendor(device_text)["vendor"]
         encrypted_config = encrypt_config_text(device_text)
