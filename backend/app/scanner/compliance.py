@@ -37,7 +37,7 @@ def check_telnet(normalized_config: dict) -> dict | None:
     if management.get("telnet") is True:
         return create_finding(
             "TELNET-001",
-            evidence="transport input telnet"
+            evidence=(normalized_config.get("evidence", {}).get("telnet") or normalized_config.get("evidence", {}).get("management") or "Telnet management access is enabled.")
         )
 
     return None
@@ -52,7 +52,7 @@ def check_ssh_disabled(normalized_config: dict) -> dict | None:
     if ssh is False and telnet is False:
         return create_finding(
             "SSH-001",
-            evidence="VTY transport configuration does not include SSH."
+            evidence=(normalized_config.get("evidence", {}).get("ssh") or normalized_config.get("evidence", {}).get("management") or "Secure SSH management access is explicitly disabled.")
         )
 
     return None
@@ -64,7 +64,7 @@ def check_logging_disabled(normalized_config: dict) -> dict | None:
     if logging.get("enabled") is False:
         return create_finding(
             "LOG-001",
-            evidence="no logging"
+            evidence=(normalized_config.get("evidence", {}).get("logging") or "System logging is explicitly disabled.")
         )
 
     return None
@@ -123,7 +123,7 @@ def check_http_management(normalized_config: dict) -> dict | None:
     if http_management.get("enabled") is True:
         return create_finding(
             "HTTP-001",
-            evidence="ip http server"
+            evidence=(normalized_config.get("evidence", {}).get("http") or normalized_config.get("evidence", {}).get("management") or "HTTP management access is enabled.")
         )
 
     return None
