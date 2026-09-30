@@ -407,8 +407,6 @@ def get_dashboard_summary(
         )
     }
 
-   }
-
 @router.post("/{scan_id}/policy-evaluation")
 def evaluate_policy(
     scan_id: int,
