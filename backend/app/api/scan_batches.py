@@ -137,6 +137,17 @@ def _process_batch(batch_id: int, user_id: int):
 
                 item.scan_id = scan.id
                 item.status = "Completed"
+
+                batch = db.query(ScanBatch).filter(ScanBatch.id == batch_id).first()
+                if batch:
+                    current_items = (
+                        db.query(ScanBatchItem)
+                        .filter(ScanBatchItem.batch_id == batch.id)
+                        .all()
+                    )
+                    batch.completed_items = sum(1 for row in current_items if row.status == "Completed")
+                    batch.failed_items = sum(1 for row in current_items if row.status == "Failed")
+
                 db.commit()
 
             except Exception as exc:
@@ -154,6 +165,15 @@ def _process_batch(batch_id: int, user_id: int):
                     item.scan_id = scan.id if scan else None
                     item.status = "Failed"
                     item.error_message = str(exc)[:500]
+
+                if batch:
+                    current_items = (
+                        db.query(ScanBatchItem)
+                        .filter(ScanBatchItem.batch_id == batch.id)
+                        .all()
+                    )
+                    batch.completed_items = sum(1 for row in current_items if row.status == "Completed")
+                    batch.failed_items = sum(1 for row in current_items if row.status == "Failed")
 
                 db.commit()
 
@@ -323,6 +343,82 @@ def list_scan_batches(
         }
         for batch in batches
     ]
+
+
+@router.post("/{batch_id}/resume")
+def resume_scan_batch(
+    batch_id: int,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    batch = (
+        db.query(ScanBatch)
+        .filter(
+            ScanBatch.id == batch_id,
+            ScanBatch.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not batch:
+        raise HTTPException(status_code=404, detail="Scan batch not found.")
+
+    items = (
+        db.query(ScanBatchItem)
+        .filter(ScanBatchItem.batch_id == batch.id)
+        .all()
+    )
+
+    for item in items:
+        if item.status == "Running":
+            if item.scan_id:
+                interrupted_scan = (
+                    db.query(Scan)
+                    .filter(
+                        Scan.id == item.scan_id,
+                        Scan.user_id == current_user.id,
+                    )
+                    .first()
+                )
+                if interrupted_scan and interrupted_scan.status == "Running":
+                    interrupted_scan.status = "Failed"
+                    interrupted_scan.error_message = "Batch item was manually resumed after interruption."
+                    interrupted_scan.completed_at = datetime.utcnow()
+            item.scan_id = None
+            item.status = "Queued"
+            item.error_message = None
+
+    batch.completed_items = sum(1 for item in items if item.status == "Completed")
+    batch.failed_items = sum(1 for item in items if item.status == "Failed")
+
+    unfinished = [item for item in items if item.status not in {"Completed", "Failed"}]
+    if not unfinished:
+        if batch.failed_items == 0 and batch.completed_items == batch.total_items:
+            batch.status = "Completed"
+        elif batch.completed_items == 0:
+            batch.status = "Failed"
+        else:
+            batch.status = "Partial"
+        batch.completed_at = batch.completed_at or datetime.utcnow()
+        db.commit()
+        return {
+            "batch_id": batch.id,
+            "status": batch.status,
+            "message": "Batch is already finished.",
+        }
+
+    batch.status = "Queued"
+    batch.completed_at = None
+    db.commit()
+
+    background_tasks.add_task(_process_batch, batch.id, current_user.id)
+
+    return {
+        "batch_id": batch.id,
+        "status": batch.status,
+        "message": "Batch processing resumed.",
+    }
 
 
 @router.get("/{batch_id}")
