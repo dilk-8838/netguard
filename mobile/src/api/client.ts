@@ -18,6 +18,7 @@ import type {
   ScanRecord,
   SimulatorResult,
   UserProfile,
+  UploadConfigurationResult,
 } from './types';
 
 export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
@@ -245,7 +246,20 @@ export const api = {
   uploadConfiguration: async (file: File) => {
     const form = new FormData();
     form.append('file', file);
-    return normalizeConfiguration(await requestJson<BackendConfigurationRecord>('/api/configurations/upload', { method: 'POST', body: form }));
+    const raw = asRecord(await requestJson<unknown>('/api/configurations/upload', { method: 'POST', body: form }), 'configuration upload');
+    const normalized = normalizeConfiguration(raw);
+    const nested = Array.isArray(raw.configurations)
+      ? raw.configurations.map(normalizeConfiguration)
+      : undefined;
+    return {
+      ...normalized,
+      bundle_detected: raw.bundle_detected === true,
+      bundle_size: typeof raw.bundle_size === 'number' ? raw.bundle_size : undefined,
+      configuration_ids: Array.isArray(raw.configuration_ids)
+        ? raw.configuration_ids.map((value) => requiredId(value, 'configuration_id'))
+        : undefined,
+      configurations: nested,
+    } as UploadConfigurationResult;
   },
   bulkUploadConfigurations: async (files: File[]) => {
     const form = new FormData();
@@ -274,6 +288,14 @@ export const api = {
   getFindingAi: async (scanId: string, findingId: string) => normalizeFindingAi(await requestJson<BackendFindingAiResponse>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}/ai`)),
   updateFindingStatus: async (scanId: string, findingId: string, status: FindingStatus) => normalizeFinding(await requestJson<BackendFindingRecord>(`/api/scans/${encode(scanId)}/findings/${encode(findingId)}?status=${encode(status)}`, { method: 'PATCH' })),
   getReport: (scanId: string) => requestJson<unknown>(`/api/scans/${encode(scanId)}/report`),
+  getReportPdf: async (scanId: string) => {
+    const response = await fetch(`${API_BASE_URL}/api/scans/${encode(scanId)}/report.pdf`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new ApiError('The PDF report could not be generated.', response.status);
+    return response.blob();
+  },
 
   createScanBatch: async (configurationIds: string[], aiMode: 'None' | 'Local Llama' | 'NVIDIA NIM') => {
     const payload = await requestJson<unknown>('/api/scan-batches', {
