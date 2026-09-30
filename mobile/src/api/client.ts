@@ -337,6 +337,25 @@ export const api = {
   deleteConfiguration: (id: string) => requestJson<void>(`/api/configurations/${encode(id)}`, { method: 'DELETE' }),
 
   getAiProviders: () => requestJson<unknown>('/api/ai/providers'),
+  testLocalOllama: async (url?: string) => {
+    const base = (url || localStorage.getItem('netguard_ollama_url') || 'http://127.0.0.1:11434').trim().replace(/\/+$/, '');
+    let response: Response;
+    try {
+      response = await fetch(base + '/api/tags', { method: 'GET', cache: 'no-store' });
+    } catch {
+      throw new ApiError('Could not reach Ollama from this device. Check the URL, Ollama service, and allowed origins.');
+    }
+    if (!response.ok) throw new ApiError('Ollama returned HTTP ' + response.status + '.', response.status);
+    const data = asRecord(await response.json(), 'Ollama model list');
+    const models = Array.isArray(data.models)
+      ? data.models.map((item) => {
+          const model = typeof item === 'object' && item !== null ? (item as ApiRecord).model ?? (item as ApiRecord).name : '';
+          return String(model || '');
+        }).filter(Boolean)
+      : [];
+    const model = 'llama3.2:3b';
+    return { ok: models.some((name) => name === model || name.startsWith(model)), model, models };
+  },
   getDashboard: async () => normalizeDashboard(await requestJson<BackendDashboardResponse>('/api/scans/dashboard')),
   getScans: async () => asArray(await requestJson<unknown>('/api/scans'), 'scans').map((scan) => normalizeScan(scan as BackendScanRecord)),
   getScan: async (scanId: string) => normalizeScan(await requestJson<BackendScanRecord>(`/api/scans/${encode(scanId)}`)),
