@@ -95,6 +95,23 @@ export function SettingsPage() {
     api.getAiProviders().then(setProviderStatus).catch((cause) => {
       setProviderError(cause instanceof Error ? cause.message : 'AI provider status could not be loaded.');
     });
+
+    const onQuota = (event: Event) => {
+      const detail = (event as CustomEvent).detail || {};
+      setProviderStatus((current: any) => ({
+        ...(current || {}),
+        llama_3_2: {
+          ...(current?.llama_3_2 || {}),
+          configured: true,
+          available: false,
+          quota_exhausted: true,
+          disabled_until: detail.disabled_until || null,
+          detail: detail.message || 'Daily Cloudflare Workers AI quota is exhausted.',
+        },
+      }));
+    };
+    window.addEventListener('netguard:llama-quota', onQuota as EventListener);
+    return () => window.removeEventListener('netguard:llama-quota', onQuota as EventListener);
   }, []);
 
   const { status } = useSession();
