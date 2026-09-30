@@ -89,3 +89,37 @@ def test_cloudflare_capacity_429_does_not_mark_daily_quota(monkeypatch):
 
     assert exc.value.status_code == 503
     assert called["disabled"] is False
+
+
+def test_disabled_llama_does_not_retry_cloudflare(monkeypatch):
+    called = {"http": False}
+
+    def unavailable():
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "LLAMA_UNAVAILABLE",
+                "message": "Daily Cloudflare Workers AI free allocation is exhausted.",
+                "quota_exhausted": True,
+                "disabled_until": "2026-10-01T00:00:00Z",
+            },
+        )
+
+    def should_not_call(*args, **kwargs):
+        called["http"] = True
+        raise AssertionError("Cloudflare should not be called while the provider is disabled.")
+
+    monkeypatch.setattr(service, "ensure_cloudflare_llama_available", unavailable)
+    monkeypatch.setattr(service.httpx, "post", should_not_call)
+
+    with pytest.raises(HTTPException) as exc:
+        service.generate_cloudflare_llama_explanation(_finding())
+
+    assert exc.value.status_code == 503
+    assert exc.value.detail["quota_exhausted"] is True
+    assert called["http"] is False
+
+
+def test_daily_quota_reset_is_next_midnight_utc():
+    reset = service._utc_next_reset(datetime(2026, 9, 30, 23, 59, 59))
+    assert reset == datetime(2026, 10, 1, 0, 0, 0)
