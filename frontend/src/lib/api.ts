@@ -103,6 +103,7 @@ async function request<T>(path:string, init:RequestInit={}):Promise<T>{
  return res.status===204?undefined as T:res.json();
 }
 export const api={
+ aiProviders:()=>request<any>('/api/ai/providers'),
  auth:{me:()=>request<User>('/api/auth/me'),login:(body:{email:string;password:string})=>request('/api/auth/login',{method:'POST',body:JSON.stringify(body)}),register:(body:{full_name:string;email:string;password:string})=>request('/api/auth/register',{method:'POST',body:JSON.stringify(body)}),changePassword:(body:{current_password:string;new_password:string}) =>
   request('/api/auth/change-password',{
     method:'POST',
