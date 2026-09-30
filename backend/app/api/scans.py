@@ -1059,8 +1059,12 @@ def get_ai_analysis(
         )
 
     elif selected_mode in {"Local Llama", "Llama 3.2"}:
-        from app.services.cloudflare_llama_service import (
-            generate_cloudflare_llama_explanation
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Llama 3.2 explanations are generated on demand per finding "
+                "to protect the daily free Workers AI allocation."
+            )
         )
 
     else:
@@ -1081,15 +1085,9 @@ def get_ai_analysis(
             "remediation": finding.remediation
         }
 
-        if selected_mode == "NVIDIA NIM":
-            explanation = generate_nvidia_finding_explanation(
-                finding_data
-            )
-
-        else:
-            explanation = generate_cloudflare_llama_explanation(
-                finding_data
-            )
+        explanation = generate_nvidia_finding_explanation(
+            finding_data
+        )
 
         analysis.append({
             "finding_id": finding.id,
