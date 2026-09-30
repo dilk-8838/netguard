@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
@@ -16,6 +17,8 @@ from app.models.user import User
 from app.services.scan_service import process_configuration
 from app.services.report_pdf import build_batch_report_pdf
 
+
+logger = logging.getLogger("netguard.scan_batches")
 
 router = APIRouter(prefix="/api/scan-batches", tags=["Scan Batches"])
 
@@ -65,6 +68,7 @@ def _process_batch(batch_id: int, user_id: int):
             if item.status in {"Completed", "Failed"}:
                 continue
 
+            logger.info("Batch %s processing configuration %s", batch.id, item.configuration_id)
             item.status = "Running"
             db.commit()
 
@@ -137,6 +141,7 @@ def _process_batch(batch_id: int, user_id: int):
 
                 item.scan_id = scan.id
                 item.status = "Completed"
+                logger.info("Batch %s completed configuration %s as scan %s", batch.id, item.configuration_id, scan.id)
 
                 batch = db.query(ScanBatch).filter(ScanBatch.id == batch_id).first()
                 if batch:
@@ -165,6 +170,7 @@ def _process_batch(batch_id: int, user_id: int):
                     item.scan_id = scan.id if scan else None
                     item.status = "Failed"
                     item.error_message = str(exc)[:500]
+                    logger.exception("Batch %s failed configuration %s", batch_id, item.configuration_id)
 
                 if batch:
                     current_items = (
