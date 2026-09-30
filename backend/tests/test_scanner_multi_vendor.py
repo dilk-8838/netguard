@@ -146,3 +146,9 @@ def test_simulator_comparison_preserves_duplicate_rule_occurrences():
     assert [item["evidence"] for item in resolved] == ["interface a down"]
     assert new == []
     assert [item["evidence"] for item in unchanged] == ["interface b down"]
+
+
+
+def test_cisco_no_logging_on_is_explicitly_disabled():
+    parsed = parse_cisco_config("hostname R1\nno logging on\n")
+    assert parsed["logging"]["enabled"] is False

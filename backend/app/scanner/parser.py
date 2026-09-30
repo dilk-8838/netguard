@@ -151,7 +151,7 @@ def parse_cisco_config(config_text: str) -> dict:
         ):
             result["logging"]["enabled"] = True
 
-        if lower == "no logging":
+        if lower in {"no logging", "no logging on"}:
             result["logging"]["enabled"] = False
 
         # -------------------------
