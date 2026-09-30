@@ -685,6 +685,22 @@ def get_scan_report(
             )
             .scalar()
         ),
+        "file_hash": (
+            db.query(Configuration.file_hash)
+            .filter(
+                Configuration.id == scan_configuration.configuration_id,
+                Configuration.user_id == current_user.id
+            )
+            .scalar()
+        ),
+        "file_size": (
+            db.query(Configuration.file_size)
+            .filter(
+                Configuration.id == scan_configuration.configuration_id,
+                Configuration.user_id == current_user.id
+            )
+            .scalar()
+        ),
         "vendor": scan_configuration.vendor,
         "device_name": scan_configuration.device_name,
         "device_role": scan_configuration.device_role
