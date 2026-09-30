@@ -107,18 +107,44 @@ export interface ScanBatchItem {
 }
 export interface ScanBatch { batch_id:number; status:string; ai_mode:AIMode; total_items:number; completed_items?:number; failed_items?:number; average_security_score?:number|null; created_at?:string; started_at?:string; completed_at?:string; items?:ScanBatchItem[] }
 const BASE=import.meta.env.VITE_API_BASE_URL||'http://127.0.0.1:8000';
+
+export class ApiError extends Error {
+ status?:number;
+ code?:string;
+ quota_exhausted?:boolean;
+ disabled_until?:string|null;
+ constructor(message:string,status?:number,detail?:any){
+  super(message);
+  this.name='ApiError';
+  this.status=status;
+  this.code=typeof detail?.code==='string'?detail.code:undefined;
+  this.quota_exhausted=detail?.quota_exhausted===true;
+  this.disabled_until=typeof detail?.disabled_until==='string'?detail.disabled_until:null;
+ }
+}
+
+function broadcastLlamaQuota(detail:any){
+ if(typeof window==='undefined')return;
+ try{
+  if(detail?.disabled_until)sessionStorage.setItem('netguard.llama.disabled_until',String(detail.disabled_until));
+  window.dispatchEvent(new CustomEvent('netguard:llama-quota',{detail}));
+ }catch{}
+}
+
 async function request<T>(path:string, init:RequestInit={}):Promise<T>{
- const res=await fetch(`${BASE}${path}`,{...init,credentials:'include',headers:{...(init.body instanceof FormData?{}:{'Content-Type':'application/json'}),...(init.headers||{})}});
+ const res=await fetch(`${BASE}${path}`,{...init,credentials:'include',cache:'no-store',headers:{...(init.body instanceof FormData?{}:{'Content-Type':'application/json'}),...(init.headers||{})}});
  if (!res.ok) {
   let msg = 'Request failed. Please try again.';
+  let detail:any=undefined;
 
   try {
     const d = await res.json();
+    detail=d?.detail;
 
-    if (typeof d.detail === 'string' && d.detail.trim()) {
-      msg = d.detail;
-    } else if (d.detail && typeof d.detail === 'object' && typeof d.detail.message === 'string') {
-      msg = d.detail.message;
+    if (typeof detail === 'string' && detail.trim()) {
+      msg = detail;
+    } else if (detail && typeof detail === 'object' && typeof detail.message === 'string') {
+      msg = detail.message;
     } else if (res.status === 401) {
       msg = 'Your session has expired. Please sign in again.';
     }
@@ -129,11 +155,15 @@ async function request<T>(path:string, init:RequestInit={}):Promise<T>{
   }
 
   if (res.status === 413) {
-    msg = 'The file is larger than the 5 MB limit.';
+    msg = 'The uploaded content exceeds the allowed size limit.';
   }
 
-  throw new Error(msg);
-}
+  if(detail?.quota_exhausted===true || detail?.code==='LLAMA_DAILY_QUOTA_EXHAUSTED'){
+    broadcastLlamaQuota(detail);
+  }
+
+  throw new ApiError(msg,res.status,detail);
+ }
  return res.status===204?undefined as T:res.json();
 }
 export const api={
