@@ -799,7 +799,59 @@ function ReportPage(){const {scanId}=useParams();const [report,setReport]=useSta
   findings={report.findings}
 /></>}
 function Configs({onSelect}:{onSelect:(c:Configuration)=>void}){const [items,setItems]=useState<Configuration[]>([]);useEffect(()=>{api.configurations.list().then(setItems).catch(()=>{})},[]);return <div className="config-list">{items.map(c=><button className="config-item" key={c.id} onClick={()=>onSelect(c)}><FileText size={18}/><span><b>{c.filename}</b><small>{c.detected_vendor||'Unknown'} · {fmt(c.created_at)}</small></span><ArrowUpRight size={15}/></button>)}{!items.length&&<Empty title="No configurations uploaded yet." body="Upload a configuration to use the simulator."/>}</div>}
-function SimulatorPage(){const [config,setConfig]=useState<Configuration>();const [text,setText]=useState('');const [result,setResult]=useState<Simulation>();const [busy,setBusy]=useState(false);const [err,setErr]=useState('');async function run(){if(!config?.id)return;setBusy(true);setErr('');setResult(undefined);try{setResult(await withMinDelay(api.simulator.run(config.id,text),850))}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}return <><PageTitle eyebrow="SECURITY INTELLIGENCE" title="Configuration simulator" body="Test a proposed configuration safely. Stored configurations are never modified."/><div className="sim-layout"><div className="panel"><span className="eyebrow">1 · SELECT BASELINE</span><Configs onSelect={c=>{setConfig(c);setText('');setResult(undefined)}}/>{config&&<div className="selected-config"><CheckCircle2/> Baseline: <b>{config.filename}</b></div>}</div><div className="panel editor-panel"><span className="eyebrow">2 · SIMULATE CHANGE</span><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="Paste the proposed configuration here…"/><button className="primary" disabled={!config||!text||busy} onClick={run}>{busy?<><RefreshCw className="spin" size={16}/>Evaluating simulated configuration…</>:<>Run simulation<FlaskConical size={16}/></>}</button></div></div>{err&&<ErrorBox message={err}/>} {result&&<div className="simulation-result"><div className="sim-banner"><FlaskConical/><div><b>Simulation result</b><span>This is a what-if analysis. No stored configuration was changed.</span></div></div><div className="metric-grid"><div className="metric"><small>BASELINE RISK</small><strong>{result.baseline.risk_score}</strong><span>Simulated: {result.simulated.risk_score}</span></div><div className="metric"><small>BASELINE COMPLIANCE</small><strong>{result.baseline.compliance_score}</strong><span>Simulated: {result.simulated.compliance_score}</span></div><div className="metric"><small>RESOLVED</small><strong className="green">{result.findings.resolved.length}</strong></div><div className="metric"><small>NEW FINDINGS</small><strong className="red">{result.findings.new.length}</strong></div></div><div className="panel diff"><span className="eyebrow">CONFIGURATION DIFF</span><pre>{result.configuration_diff.unified_diff.join('\n')||'No changes detected.'}</pre></div></div>}</>}
+function SimulatorPage(){
+  const restored=readSessionState<{configId?:number;text?:string;result?:Simulation}>('netguard.simulator.workspace.v2')||{};
+  const [config,setConfig]=useState<Configuration>();
+  const [text,setText]=useState(restored.text||'');
+  const [result,setResult]=useState<Simulation|undefined>(restored.result);
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState('');
+
+  useEffect(()=>{
+    if(restored.configId){
+      api.configurations.get(restored.configId).then(setConfig).catch(()=>{});
+    }
+  },[]);
+
+  useEffect(()=>{
+    writeSessionState('netguard.simulator.workspace.v2',{configId:config?.id,text,result});
+  },[config,text,result]);
+
+  async function run(){
+    if(!config?.id)return;
+    setBusy(true);setErr('');setResult(undefined);
+    try{setResult(await withMinDelay(api.simulator.run(config.id,text),850))}
+    catch(e){setErr(errorMessage(e))}
+    finally{setBusy(false)}
+  }
+
+  return <>
+    <PageTitle eyebrow="SECURITY INTELLIGENCE" title="Configuration simulator" body="Test a proposed configuration safely. Stored configurations are never modified."/>
+    <div className="sim-layout">
+      <div className="panel">
+        <span className="eyebrow">1 · SELECT BASELINE</span>
+        <Configs onSelect={item=>{setConfig(item);setText('');setResult(undefined)}}/>
+        {config&&<div className="selected-config"><CheckCircle2/> Baseline: <b>{config.filename}</b><small> Restored across navigation</small></div>}
+      </div>
+      <div className="panel editor-panel">
+        <span className="eyebrow">2 · SIMULATE CHANGE</span>
+        <textarea value={text} onChange={e=>{setText(e.target.value);setResult(undefined)}} placeholder="Paste the proposed configuration here…"/>
+        <button className="primary" disabled={!config||!text||busy} onClick={run}>{busy?<><RefreshCw className="spin" size={16}/>Evaluating simulated configuration…</>:<>Run simulation<FlaskConical size={16}/></>}</button>
+      </div>
+    </div>
+    {err&&<ErrorBox message={err}/>}
+    {result&&<div className="simulation-result">
+      <div className="sim-banner"><FlaskConical/><div><b>Simulation result</b><span>This is a what-if analysis. No stored configuration was changed.</span></div></div>
+      <div className="metric-grid">
+        <div className="metric"><small>BASELINE SECURITY</small><strong>{result.baseline.risk_score}</strong><span>Simulated: {result.simulated.risk_score}</span></div>
+        <div className="metric"><small>BASELINE COMPLIANCE</small><strong>{result.baseline.compliance_score}</strong><span>Simulated: {result.simulated.compliance_score}</span></div>
+        <div className="metric"><small>RESOLVED</small><strong className="green">{result.findings.resolved.length}</strong></div>
+        <div className="metric"><small>NEW FINDINGS</small><strong className="red">{result.findings.new.length}</strong></div>
+      </div>
+      <div className="panel diff"><span className="eyebrow">CONFIGURATION DIFF</span><pre>{result.configuration_diff.unified_diff.join('\n')||'No changes detected.'}</pre></div>
+    </div>}
+  </>
+}
 function extractAISection(
   text: string,
   section: string
@@ -857,11 +909,11 @@ function ScanComparisonPage() {
         setScans(completed);
 
         if (completed[0]) {
-          setCurrentScanId(completed[0].scan_id);
+          setCurrentScanId(current => current && completed.some(scan=>scan.scan_id===current) ? current : completed[0].scan_id);
         }
 
         if (completed[1]) {
-          setBaseScanId(completed[1].scan_id);
+          setBaseScanId(current => current && completed.some(scan=>scan.scan_id===current) ? current : completed[1].scan_id);
         }
       })
       .catch((e) =>
@@ -2953,10 +3005,10 @@ function AIPage() {
 }
 function FindingsPage() {
   const [scans, setScans] = useState<Scan[]>([]);
-  const [selectedScan, setSelectedScan] = useState<number>(0);
+  const [selectedScan, setSelectedScan] = useState<number>(()=>Number(sessionStorage.getItem('netguard.findings.scan')||0));
   const [findings, setFindings] = useState<Finding[]>([]);
-  const [statusFilter, setStatusFilter] = useState<string>('All');
-  const [severityFilter, setSeverityFilter] = useState<string>('All');
+  const [statusFilter, setStatusFilter] = useState<string>(()=>sessionStorage.getItem('netguard.findings.status')||'All');
+  const [severityFilter, setSeverityFilter] = useState<string>(()=>sessionStorage.getItem('netguard.findings.severity')||'All');
   const [err, setErr] = useState('');
 
 
@@ -2966,11 +3018,13 @@ function FindingsPage() {
         setScans(data);
 
         if (data.length > 0) {
-          setSelectedScan(data[0].scan_id);
+          setSelectedScan(current => current && data.some(scan=>scan.scan_id===current) ? current : data[0].scan_id);
         }
       })
       .catch((e) => setErr(errorMessage(e)));
   }, []);
+
+  useEffect(()=>{if(selectedScan)sessionStorage.setItem('netguard.findings.scan',String(selectedScan));sessionStorage.setItem('netguard.findings.status',statusFilter);sessionStorage.setItem('netguard.findings.severity',severityFilter)},[selectedScan,statusFilter,severityFilter]);
 
   useEffect(() => {
     if (!selectedScan) {
@@ -3056,7 +3110,7 @@ function FindingsPage() {
 }
 function ReportsPage() {
   const [scans, setScans] = useState<Scan[]>([]);
-  const [selectedScan, setSelectedScan] = useState<number>(0);
+  const [selectedScan, setSelectedScan] = useState<number>(()=>Number(sessionStorage.getItem('netguard.reports.scan')||0));
   const [report, setReport] = useState<Report>();
   const [err, setErr] = useState('');
 
@@ -3066,11 +3120,13 @@ function ReportsPage() {
         setScans(data);
 
         if (data.length > 0) {
-          setSelectedScan(data[0].scan_id);
+          setSelectedScan(current => current && data.some(scan=>scan.scan_id===current) ? current : data[0].scan_id);
         }
       })
       .catch((e) => setErr(errorMessage(e)));
   }, []);
+
+  useEffect(()=>{if(selectedScan)sessionStorage.setItem('netguard.reports.scan',String(selectedScan))},[selectedScan]);
 
   useEffect(() => {
     if (!selectedScan) {
@@ -3521,7 +3577,7 @@ function PolicyStudioPage() {
     useState<string[]>([]);
 
   const [selectedPolicyId, setSelectedPolicyId] =
-    useState('');
+    useState(()=>sessionStorage.getItem('netguard.policy.selected')||'');
 
   const [editingPolicyId, setEditingPolicyId] =
     useState('');
@@ -3530,10 +3586,10 @@ function PolicyStudioPage() {
     useState<Scan[]>([]);
 
   const [selectedScan, setSelectedScan] =
-    useState(0);
+    useState(()=>Number(sessionStorage.getItem('netguard.policy.scan')||0));
 
   const [evaluation, setEvaluation] =
-    useState<PolicyEvaluation>();
+    useState<PolicyEvaluation|undefined>(()=>readSessionState<PolicyEvaluation>('netguard.policy.evaluation'));
 
   const [busy, setBusy] =
     useState(false);
@@ -3557,15 +3613,15 @@ function PolicyStudioPage() {
         setScans(completed);
 
         if (completed[0]) {
-          setSelectedScan(
-            completed[0].scan_id
-          );
+          setSelectedScan(current => current && completed.some(scan=>scan.scan_id===current) ? current : completed[0].scan_id);
         }
       })
       .catch((e) =>
         setErr(errorMessage(e))
       );
   }, []);
+
+  useEffect(()=>{if(selectedPolicyId)sessionStorage.setItem('netguard.policy.selected',selectedPolicyId);if(selectedScan)sessionStorage.setItem('netguard.policy.scan',String(selectedScan));writeSessionState('netguard.policy.evaluation',evaluation)},[selectedPolicyId,selectedScan,evaluation]);
 
   // --------------------------------------------------
   // SAVE POLICIES TO LOCAL STORAGE
