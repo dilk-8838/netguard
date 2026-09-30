@@ -136,51 +136,6 @@ async function request<T>(path:string, init:RequestInit={}):Promise<T>{
 }
  return res.status===204?undefined as T:res.json();
 }
-export async function testClientLocalOllama(url?:string):Promise<{ok:boolean;model:string;models:string[]}>{
- const base=(url||localStorage.getItem('netguard_ollama_url')||'http://127.0.0.1:11434').trim().replace(/\/+$/,'');
- let response:Response;
- try{
-  response=await fetch(base+'/api/tags',{method:'GET',cache:'no-store'});
- }catch{
-  throw new Error('Could not reach Ollama. Start Ollama and allow this NetGuard site in OLLAMA_ORIGINS.');
- }
- if(!response.ok)throw new Error('Ollama returned HTTP '+response.status+'.');
- const data=await response.json();
- const models=(Array.isArray(data?.models)?data.models:[])
-  .map((item:any)=>String(item?.model||item?.name||''))
-  .filter(Boolean);
- const model='llama3.2:3b';
- const ok=models.some((name:string)=>name===model||name.startsWith('llama3.2:3b'));
- return {ok,model,models};
-}
-
-async function runClientLocalOllama(payload:any):Promise<string>{
- const base=(localStorage.getItem('netguard_ollama_url')||'http://127.0.0.1:11434').replace(/\/+$/,'');
- let response:Response;
- try{
-  response=await fetch(base+'/api/chat',{
-   method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({
-    model:payload.model,
-    stream:false,
-    messages:[
-     {role:'system',content:payload.system_prompt},
-     {role:'user',content:payload.user_prompt}
-    ],
-    options:{temperature:0.2}
-   })
-  });
- }catch{
-  throw new Error('Local Llama could not reach Ollama on this device. Start Ollama, allow the NetGuard origin, and verify the Local Ollama URL in Settings.');
- }
- if(!response.ok)throw new Error('Local Ollama returned HTTP '+response.status+'. Check that the configured model is installed.');
- const data=await response.json();
- const content=data?.message?.content;
- if(typeof content!=='string'||!content.trim())throw new Error('Local Ollama returned an empty explanation.');
- return content;
-}
-
 export const api={
  aiProviders:()=>request<any>('/api/ai/providers'),
  auth:{me:()=>request<User>('/api/auth/me'),login:(body:{email:string;password:string})=>request('/api/auth/login',{method:'POST',body:JSON.stringify(body)}),register:(body:{full_name:string;email:string;password:string})=>request('/api/auth/register',{method:'POST',body:JSON.stringify(body)}),changePassword:(body:{current_password:string;new_password:string}) =>
