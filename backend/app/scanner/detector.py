@@ -7,7 +7,8 @@ def detect_vendor(config_text: str) -> dict:
     scores = {
         "Cisco": 0,
         "Fortinet": 0,
-        "Juniper": 0
+        "Juniper": 0,
+        "Palo Alto": 0
     }
 
     # Cisco indicators
@@ -51,6 +52,19 @@ def detect_vendor(config_text: str) -> dict:
 
     if "set routing-options" in text:
         scores["Juniper"] += 3
+
+    # Palo Alto PAN-OS set-format indicators
+    if "set deviceconfig system" in text:
+        scores["Palo Alto"] += 4
+
+    if "set network interface ethernet" in text:
+        scores["Palo Alto"] += 4
+
+    if "set rulebase security rules" in text:
+        scores["Palo Alto"] += 4
+
+    if "set shared log-settings" in text:
+        scores["Palo Alto"] += 2
 
     vendor = max(scores, key=scores.get)
     highest_score = scores[vendor]
