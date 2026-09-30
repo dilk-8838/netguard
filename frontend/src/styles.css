@@ -492,3 +492,105 @@ html[data-reduced-motion="true"] .finding-body{animation:none!important}
     flex-wrap:wrap;
   }
 }
+
+
+/* =========================================================
+   FINAL LIGHT MODE CONTRAST + INTERACTION FIXES
+   ========================================================= */
+html[data-theme="light"] .logout:hover,
+html[data-theme="light"] .logout:focus-visible{
+  background:#fbeaec!important;
+  color:#a12d35!important;
+}
+html[data-theme="light"] .logout svg{color:currentColor!important}
+html[data-theme="light"] svg{stroke:currentColor}
+html[data-theme="light"] .operation-progress{
+  background:#f7fafb;
+  border-color:#b9ccd6;
+}
+html[data-theme="light"] .operation-progress-bar{background:#dfe8ed}
+html[data-theme="light"] .operation-progress b{color:#203548}
+html[data-theme="light"] .operation-progress small{color:#617889}
+html[data-theme="light"] .operation-loading b{color:#203548}
+html[data-theme="light"] .upload-awaiting{color:#62798a}
+html[data-theme="light"] .upload-awaiting svg{color:#397493}
+html[data-theme="light"] .upload-awaiting h2{color:#203548}
+html[data-theme="light"] .provider-note{color:#647b8c!important}
+html[data-theme="light"] .dropzone.has-file{
+  background:linear-gradient(145deg,#eff9f6,#f5f9fb);
+  border-color:#8ab9ae;
+}
+html[data-theme="light"] .dashboard-hero{
+  background:
+    radial-gradient(circle at 95% 5%,rgba(60,127,164,.13),transparent 42%),
+    linear-gradient(115deg,#fff,#eef5f8);
+}
+html[data-theme="light"] .dashboard-hero::before{background:linear-gradient(180deg,#188565,rgba(24,133,101,.08))}
+html[data-theme="light"] .dashboard-hero h2,
+html[data-theme="light"] .dashboard-scan-meta b,
+html[data-theme="light"] .operation-loading b{color:#1b3144}
+html[data-theme="light"] .dashboard-scan-meta span{
+  background:#f4f8fa;
+  border-color:#c7d5de;
+  color:#637b8c;
+}
+html[data-theme="light"] .dashboard-score-zone{border-color:#c7d5de}
+html[data-theme="light"] .dashboard-metric:hover,
+html[data-theme="light"] .finding:hover,
+html[data-theme="light"] .ai-section:hover{
+  background:#f5f9fb;
+  border-color:#b5c8d4;
+}
+html[data-theme="light"] .secondary:hover:not(:disabled){
+  background:#dfeaf0;
+  border-color:#a9bfcc;
+  color:#17334a;
+}
+html[data-theme="light"] .policy-action-button{
+  background:#eef4f7;
+  border-color:#c3d1da;
+  color:#314a5d;
+}
+html[data-theme="light"] .policy-action-button:hover{
+  background:#e1edf3;
+  color:#1769aa;
+}
+html[data-theme="light"] .policy-delete-button{
+  background:#fff3f2;
+  border-color:#e7c2bf;
+  color:#a53b36;
+}
+html[data-theme="light"] .policy-delete-button:hover{
+  background:#fbe6e4;
+  border-color:#d79d98;
+  color:#8f2f2b;
+}
+html[data-theme="light"] .policy-card-actions{border-color:#d5e0e6}
+html[data-theme="light"] .ai-orbit{
+  background:#ecf8f4;
+  border-color:#b7d9cf;
+  color:#17695f;
+}
+html[data-theme="light"] .remediation-progress{background:#dce7eb}
+html[data-theme="light"] .remediation-card .modal-actions{
+  background:rgba(255,255,255,.95);
+  border-color:#d4e0e6;
+}
+html[data-theme="light"] pre,
+html[data-theme="light"] code{color:#24384b}
+html[data-theme="light"] .metric-icon{
+  background:#e8f5ef;
+  border-color:#bcd9cc;
+}
+html[data-theme="light"] .metric-icon.blue{
+  background:#edf4fb;
+  border-color:#c3d5ea;
+}
+html[data-theme="light"] .metric-icon.danger{
+  background:#fff0ef;
+  border-color:#ecc8c5;
+}
+html[data-theme="light"] .account-menu svg,
+html[data-theme="light"] nav svg,
+html[data-theme="light"] .secondary svg,
+html[data-theme="light"] .text-link svg{color:currentColor!important}
