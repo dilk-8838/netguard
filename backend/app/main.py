@@ -15,6 +15,7 @@ from app.models.scan import Scan
 from app.models.scan_configuration import ScanConfiguration
 from app.api.scans import router as scan_router
 from app.api.simulator import router as simulator_router
+from app.api.standards import router as standards_router
 from app.models.finding import Finding
 
 
@@ -121,6 +122,7 @@ app.include_router(auth_router)
 app.include_router(configuration_router)
 app.include_router(scan_router)
 app.include_router(simulator_router)
+app.include_router(standards_router)
 
 
 @app.get("/")
