@@ -53,7 +53,7 @@ export function ScanPage() {
     setActionError(null); setMessage(null); setDetectedVendor(null);
     const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
     if (!allowedExtensions.includes(extension)) { setActionError('Choose a .txt, .cfg or .conf configuration file.'); return; }
-    if (file.size > maxBytes) { setActionError('The selected configuration exceeds the 5 MB limit.'); return; }
+    if (file.size > 100 * 1024 * 1024) { setActionError('The selected file exceeds the 100 MB single-bundle limit.'); return; }
     setUploading(true);
     setFileLabel(file.name); setFileSize(file.size);
     try {
@@ -198,7 +198,7 @@ export function ScanPage() {
         <input type="file" accept=".txt,.cfg,.conf,text/plain" onChange={(event) => void handleFile(event)} disabled={uploading} />
         <span className="upload-icon"><UploadCloud size={23} /></span>
         <strong>{uploading ? 'Uploading configuration…' : 'Choose configuration file'}</strong>
-        <small>Supported: .txt, .cfg, .conf <span>·</span> Maximum 5 MB</small>
+        <small>Supported: .txt, .cfg, .conf <span>·</span> Single config 5 MB <span>·</span> Multi-device bundle up to 100 MB</small>
       </label>
       {uploading && <LoadingState label="Uploading through the configuration API…" />}
       {fileLabel && <div className="file-summary"><FileText size={17} /><div><strong>{fileLabel}</strong><small>{fileSize === null ? 'Size unavailable' : `${(fileSize / 1024).toFixed(1)} KB`} {detectedVendor && `· ${detectedVendor} detected`}</small></div><Check size={16} className="file-check" /></div>}
