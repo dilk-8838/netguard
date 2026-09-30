@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Clock3, Printer, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Clock3, Printer, Share2, ShieldCheck } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { ConfigurationRecord, FindingRecord, ScanRecord } from '../api/types';
@@ -40,7 +41,7 @@ export function ScanDetailPage() {
   return <div className="page-stack"><PageHeader eyebrow="SCAN DETAILS" title={`Scan #${displayValue(scan?.scan_number)}`} subtitle={displayValue(scan?.device_name, 'Device name unavailable')} trailing={<Link className="button button-secondary button-small" to={`/reports/${encodeURIComponent(scanId)}`}>View report <ArrowRight size={14} /></Link>} />
     {loading && <LoadingState label="Loading scan details…" />}{error && <ErrorState detail={error} />}
     {scan?.error_message && <ErrorState detail={scan.error_message} />}
-    {scan && <><div className="metric-grid"><Panel className="small-metric"><span>RISK SCORE</span><strong>{formatScore(scan.risk_score)}</strong></Panel><Panel className="small-metric"><span>COMPLIANCE</span><strong>{formatScore(scan.compliance_score)}</strong></Panel><Panel className="small-metric"><span>FINDINGS</span><strong>{displayValue(scan.total_findings)}</strong></Panel></div><div className="scan-context-line"><span>{displayValue(scan.vendor)}</span><span>{formatTimestamp(scan.completed_at)}</span></div><section className="content-section"><div className="section-title"><h2>Findings</h2><Link className="text-link" to={`/findings?scanId=${encodeURIComponent(scanId)}`}>Open list <ArrowRight size={14} /></Link></div>{findings.length === 0 ? <p className="empty-inline">No findings were returned for this scan.</p> : findings.map((finding, index) => <Panel className="compact-finding" key={finding.finding_id || index}><div className="finding-summary-top"><SeverityBadge severity={finding.severity} /><span className="rule-code">{displayValue(finding.rule_id)}</span><StatusBadge status={finding.status} /></div><strong>{displayValue(finding.title)}</strong></Panel>)}</section></>}
+    {scan && <><div className="metric-grid"><Panel className="small-metric"><span>SECURITY SCORE</span><strong>{formatScore(scan.risk_score)}</strong></Panel><Panel className="small-metric"><span>COMPLIANCE</span><strong>{formatScore(scan.compliance_score)}</strong></Panel><Panel className="small-metric"><span>FINDINGS</span><strong>{displayValue(scan.total_findings)}</strong></Panel></div><div className="scan-context-line"><span>{displayValue(scan.vendor)}</span><span>{formatTimestamp(scan.completed_at)}</span></div><section className="content-section"><div className="section-title"><h2>Findings</h2><Link className="text-link" to={`/findings?scanId=${encodeURIComponent(scanId)}`}>Open list <ArrowRight size={14} /></Link></div>{findings.length === 0 ? <p className="empty-inline">No findings were returned for this scan.</p> : findings.map((finding, index) => <Panel className="compact-finding" key={finding.finding_id || index}><div className="finding-summary-top"><SeverityBadge severity={finding.severity} /><span className="rule-code">{displayValue(finding.rule_id)}</span><StatusBadge status={finding.status} /></div><strong>{displayValue(finding.title)}</strong></Panel>)}</section></>}
   </div>;
 }
 
@@ -84,7 +85,54 @@ export function ReportPage() {
   const high = findings.filter((finding) => finding.severity === 'High').length;
   const medium = findings.filter((finding) => finding.severity === 'Medium').length;
   const low = findings.filter((finding) => finding.severity === 'Low').length;
-  return <div className="page-stack report-page"><PageHeader eyebrow="EVIDENCE REPORT" title={`Scan #${displayValue(scan?.scan_number)}`} subtitle="Deterministic security/compliance results." trailing={<button className="button button-secondary button-small no-print" type="button" onClick={() => window.print()}><Printer size={15} /> Print / Save PDF</button>} />
+
+  const exportReport = async () => {
+    if (!Capacitor.isNativePlatform()) {
+      window.print();
+      return;
+    }
+
+    const lines = [
+      `NetGuard Security Report — Scan #${displayValue(scan?.scan_number)}`,
+      `Device: ${displayValue(scan?.device_name)}`,
+      `Vendor: ${displayValue(scan?.vendor)}`,
+      `Completed: ${formatTimestamp(scan?.completed_at)}`,
+      `Security Score: ${formatScore(scan?.risk_score)} / 100 (higher is safer)`,
+      `Compliance Heuristic: ${formatScore(scan?.compliance_score)} / 100`,
+      `Findings: ${findings.length} total — ${high} high, ${medium} medium, ${low} low`,
+      '',
+      ...findings.flatMap((finding, index) => [
+        `${index + 1}. [${displayValue(finding.severity)}] ${displayValue(finding.title)} (${displayValue(finding.rule_id)})`,
+        `Status: ${displayValue(finding.status)}`,
+        `Description: ${displayValue(finding.description)}`,
+        `Evidence: ${Array.isArray(finding.evidence) ? finding.evidence.join(' | ') : displayValue(finding.evidence)}`,
+        '',
+      ]),
+      'Generated by NetGuard. Detection and scoring are deterministic; AI is explanation-only.',
+    ];
+
+    const textReport = lines.join('\n');
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `NetGuard Scan #${displayValue(scan?.scan_number)} Report`,
+          text: textReport,
+        });
+        return;
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(textReport);
+      window.alert('Report copied to the clipboard. You can paste it into a document or print service.');
+    } catch {
+      window.alert('Native print is unavailable on this device. Open the same report in the NetGuard web app to Print / Save PDF.');
+    }
+  };
+  return <div className="page-stack report-page"><PageHeader eyebrow="EVIDENCE REPORT" title={`Scan #${displayValue(scan?.scan_number)}`} subtitle="Deterministic security/compliance results." trailing={<button className="button button-secondary button-small no-print" type="button" onClick={() => void exportReport()}>{Capacitor.isNativePlatform() ? <Share2 size={15} /> : <Printer size={15} />} {Capacitor.isNativePlatform() ? 'Share report' : 'Print / Save PDF'}</button>} />
     {loading && <LoadingState label="Loading report data…" />}{error && <ErrorState detail={error} />}
     {!loading && !error && reportStatus === 'received' && <div className="field-hint report-api-note" role="status">The report endpoint responded. Its payload fields were not specified; the report below uses documented scan, configuration and finding fields.</div>}
     {!loading && !error && reportStatus === 'empty' && <div className="field-hint report-api-note" role="status">The report endpoint returned no JSON payload. The report below uses documented scan, configuration and finding fields.</div>}
@@ -122,7 +170,7 @@ export function ReportsIndexPage() {
 
 
 function ScanHistoryCard({ scan, to }: { scan: ScanRecord; to: string }) {
-  const content = <><div className="history-card-main"><div className="latest-card-top"><span className="scan-number">SCAN #{displayValue(scan.scan_number)}</span><span className="vendor-chip">{displayValue(scan.vendor, 'Vendor unavailable')}</span></div><h3>{displayValue(scan.device_name, 'Device name unavailable')}</h3><div className="history-score-row"><span>Risk <strong>{formatScore(scan.risk_score)}</strong></span><span>Compliance <strong>{formatScore(scan.compliance_score)}</strong></span><span>Findings <strong>{displayValue(scan.total_findings)}</strong></span></div><small className="history-time"><Clock3 size={13} /> {formatTimestamp(scan.completed_at)}</small></div>{scan.scan_id && <ArrowRight size={17} />}</>;
+  const content = <><div className="history-card-main"><div className="latest-card-top"><span className="scan-number">SCAN #{displayValue(scan.scan_number)}</span><span className="vendor-chip">{displayValue(scan.vendor, 'Vendor unavailable')}</span></div><h3>{displayValue(scan.device_name, 'Device name unavailable')}</h3><div className="history-score-row"><span>Security <strong>{formatScore(scan.risk_score)}</strong></span><span>Compliance <strong>{formatScore(scan.compliance_score)}</strong></span><span>Findings <strong>{displayValue(scan.total_findings)}</strong></span></div><small className="history-time"><Clock3 size={13} /> {formatTimestamp(scan.completed_at)}</small></div>{scan.scan_id && <ArrowRight size={17} />}</>;
   return scan.scan_id
     ? <Link className="history-card" to={to}>{content}</Link>
     : <article className="history-card history-card-disabled">{content}</article>;
