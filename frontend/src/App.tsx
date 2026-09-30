@@ -712,7 +712,43 @@ function ScanPage() {
 }
 function HistoryPage(){
   const nav = useNavigate();
-  const [scans,setScans]=useState<Scan[]>([]);const [err,setErr]=useState('');useEffect(()=>{api.scans.list().then(setScans).catch(e=>setErr(errorMessage(e)))},[]);return <><PageTitle eyebrow="AUDIT TRAIL" title="Scan history" body="Every completed and in-progress assessment in newest-first order."/>{err&&<ErrorBox message={err}/>}<div className="panel table-wrap"><table><thead><tr><th>SCAN</th><th>CONFIGURATION</th><th>STATUS</th><th>SCORES</th><th>FINDINGS</th><th>COMPLETED</th></tr></thead><tbody>{scans.map(s=><tr key={s.scan_id} onClick={()=>nav(`/scans/${s.scan_id}`)}><td><b>#{s.scan_number}</b><small>{s.ai_mode}</small></td><td>{s.configuration?.vendor||'—'}<small>ID {s.configuration?.configuration_id||'—'}</small></td><td><Badge tone={s.status==='Completed'?'green':s.status==='Failed'?'high':'yellow'}>{s.status}</Badge></td><td>{s.risk_score??'—'} / {s.compliance_score??'—'}<small>Security / Compliance</small></td><td>{s.total_findings??0}<small>{s.high_findings??0} high</small></td><td>{fmt(s.completed_at)}</td></tr>)}</tbody></table>{!scans.length&&<Empty title="No security scans have been completed yet." body="Upload a configuration to create your first scan."/>}</div></>}
+  const [scans,setScans]=useState<Scan[]>([]);
+  const [batches,setBatches]=useState<ScanBatch[]>([]);
+  const [err,setErr]=useState('');
+
+  useEffect(()=>{
+    Promise.all([api.scans.list(),api.scanBatches.list()])
+      .then(([scanRows,batchRows])=>{setScans(scanRows);setBatches(batchRows)})
+      .catch(e=>setErr(errorMessage(e)))
+  },[]);
+
+  async function downloadBatch(batch:ScanBatch){
+    try{
+      const blob=await api.scanBatches.reportPdf(batch.batch_id);
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download=\`netguard-batch-\${batch.batch_id}-report.pdf\`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }catch(e){setErr(errorMessage(e))}
+  }
+
+  return <>
+    <PageTitle eyebrow="AUDIT TRAIL" title="Scan history" body="Every completed, in-progress, and enterprise batch assessment in newest-first order."/>
+    {err&&<ErrorBox message={err}/>}
+
+    {batches.length>0&&<>
+      <div className="section-heading"><div><span className="eyebrow">ENTERPRISE AUDITS</span><h2>Batch history</h2></div></div>
+      <div className="panel table-wrap"><table><thead><tr><th>BATCH</th><th>STATUS</th><th>DEVICES</th><th>AI MODE</th><th>COMPLETED</th><th>REPORT</th></tr></thead><tbody>{batches.map(b=><tr key={b.batch_id}><td><b>Batch #{b.batch_id}</b><small>{fmt(b.created_at)}</small></td><td><Badge tone={b.status==='Completed'?'green':b.status==='Failed'?'high':'yellow'}>{b.status}</Badge></td><td>{b.completed_items??0} / {b.total_items}<small>{b.failed_items??0} failed</small></td><td>{b.ai_mode}</td><td>{fmt(b.completed_at)}</td><td><button className="secondary" disabled={!['Completed','Partial','Failed'].includes(b.status)} onClick={()=>void downloadBatch(b)}><Download size={14}/>PDF</button></td></tr>)}</tbody></table></div>
+    </>}
+
+    <div className="section-heading"><div><span className="eyebrow">DEVICE AUDITS</span><h2>Individual scans</h2></div></div>
+    <div className="panel table-wrap"><table><thead><tr><th>SCAN</th><th>CONFIGURATION</th><th>STATUS</th><th>SCORES</th><th>FINDINGS</th><th>COMPLETED</th></tr></thead><tbody>{scans.map(s=><tr key={s.scan_id} onClick={()=>nav(\`/scans/\${s.scan_id}\`)}><td><b>#{s.scan_number}</b><small>{s.ai_mode}</small></td><td>{s.configuration?.vendor||'—'}<small>ID {s.configuration?.configuration_id||'—'}</small></td><td><Badge tone={s.status==='Completed'?'green':s.status==='Failed'?'high':'yellow'}>{s.status}</Badge></td><td>{s.risk_score??'—'} / {s.compliance_score??'—'}<small>Security / Compliance</small></td><td>{s.total_findings??0}<small>{s.high_findings??0} high</small></td><td>{fmt(s.completed_at)}</td></tr>)}</tbody></table>{!scans.length&&<Empty title="No security scans have been completed yet." body="Upload a configuration to create your first scan."/>}</div>
+  </>
+}
 function ReportPage(){const {scanId}=useParams();const [report,setReport]=useState<Report>();const [err,setErr]=useState('');useEffect(()=>{api.scans.report(Number(scanId)).then(setReport).catch(e=>setErr(errorMessage(e)))},[scanId]);if(!report)return <>{err&&<ErrorBox message={err}/>}<div className="loading operation-loading"><RefreshCw className="spin"/><div><b>Preparing report</b><span>Assembling verified scores, severity summaries, and evidence…</span></div></div></>;return <><PageTitle eyebrow="EXECUTIVE REPORT" title={`Scan #${report.report.scan_number} report`} body={`${report.configuration?.filename||'Configuration'} · generated ${fmt(report.report.generated_at)}`} action={<button className="secondary" onClick={async()=>{try{const blob=await api.scans.reportPdf(Number(scanId));const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`netguard-scan-${report.report.scan_number}-report.pdf`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}catch(e){setErr(errorMessage(e))}}}><Download size={16}/>Download PDF report</button>}/><div className="report-head panel"><div><Badge tone="green">{report.report.status}</Badge><h2>{report.configuration?.vendor||'Unknown vendor'}</h2><p>{report.report.ai_mode} explanation layer · Source of truth: deterministic engine</p></div><div className="score-row"><Score label="Security" value={report.scores.risk_score} accent="#ef6a5b"/><Score label="Compliance" value={report.scores.compliance_score} accent="#63d8a4"/></div></div><div className="metric-grid"><div className="metric"><small>TOTAL FINDINGS</small><strong>{report.summary.total_findings}</strong></div><div className="metric"><small>HIGH</small><strong className="red">{report.summary.high_findings}</strong></div><div className="metric"><small>MEDIUM</small><strong>{report.summary.medium_findings}</strong></div><div className="metric"><small>LOW</small><strong className="green">{report.summary.low_findings}</strong></div></div><div className="section-heading"><h2>Finding register</h2></div><Findings
   scanId={report.report.scan_id}
   findings={report.findings}
