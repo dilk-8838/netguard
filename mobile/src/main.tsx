@@ -5,6 +5,10 @@ import { App } from './App';
 import { SessionProvider } from './app/SessionContext';
 import './styles.css';
 
+if (Capacitor.isNativePlatform()) {
+  document.documentElement.setAttribute('data-native-platform', Capacitor.getPlatform());
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <SessionProvider>
