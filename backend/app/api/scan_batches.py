@@ -22,7 +22,7 @@ logger = logging.getLogger("netguard.scan_batches")
 
 router = APIRouter(prefix="/api/scan-batches", tags=["Scan Batches"])
 
-ALLOWED_AI_MODES = {"None", "Local Llama", "NVIDIA NIM"}
+ALLOWED_AI_MODES = {"None", "Local Llama", "Llama 3.2", "NVIDIA NIM"}
 MAX_BATCH_ITEMS = 500
 
 
@@ -281,6 +281,10 @@ def create_scan_batch(
 
     if request.ai_mode not in ALLOWED_AI_MODES:
         raise HTTPException(status_code=400, detail="Invalid AI mode.")
+
+    if request.ai_mode in {"Local Llama", "Llama 3.2"}:
+        from app.services.cloudflare_llama_service import ensure_cloudflare_llama_available
+        ensure_cloudflare_llama_available()
 
     owned_count = (
         db.query(Configuration)
