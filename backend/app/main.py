@@ -1,3 +1,4 @@
+import hashlib
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -66,9 +67,11 @@ extra_cors_origins = [
     if origin.strip()
 ]
 
+allowed_cors_origins = list(dict.fromkeys(default_cors_origins + extra_cors_origins))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(dict.fromkeys(default_cors_origins + extra_cors_origins)),
+    allow_origins=allowed_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
@@ -79,11 +82,30 @@ async def security_middleware(
     request: Request,
     call_next
 ):
-    client_id = (
-        request.client.host
-        if request.client
-        else "unknown"
+    client_ip = request.client.host if request.client else "unknown"
+    session_token = request.cookies.get("netguard_session")
+    session_fingerprint = (
+        hashlib.sha256(session_token.encode()).hexdigest()[:16]
+        if session_token
+        else "anonymous"
     )
+    client_id = f"{client_ip}:{session_fingerprint}"
+
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and session_token:
+        origin = request.headers.get("origin")
+        fetch_site = request.headers.get("sec-fetch-site")
+
+        if fetch_site == "cross-site":
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Cross-site state-changing request blocked."}
+            )
+
+        if origin and origin not in allowed_cors_origins:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Request origin is not allowed."}
+            )
 
     rate_limited, retry_after = is_rate_limited(
         client_id,
