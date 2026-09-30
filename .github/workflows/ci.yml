@@ -13,7 +13,6 @@ jobs:
         working-directory: backend
     env:
       DATABASE_URL: sqlite:///./ci.db
-      OPENAI_API_KEY: test
       NVIDIA_API_KEY: test
       CONFIG_ENCRYPTION_KEY: ""
       CORS_ORIGINS: ""

@@ -31,9 +31,6 @@ class PolicyEvaluationRequest(BaseModel):
     rule_ids: list[str]
 
 
-class LocalAIResultRequest(BaseModel):
-    content: str
-
 ALLOWED_AI_MODES = {
     "None",
     "Llama 3.2",
@@ -89,7 +86,7 @@ def create_scan(
             detail="Invalid AI mode. Use 'None', 'Llama 3.2', or 'NVIDIA NIM'."
         )
 
-    if ai_mode in {"Local Llama", "Llama 3.2"}:
+    if ai_mode == "Llama 3.2":
         from app.services.cloudflare_llama_service import ensure_cloudflare_llama_available
         ensure_cloudflare_llama_available()
     configuration = (
@@ -776,19 +773,6 @@ def get_scan_report_pdf(
         }
     )
 
-
-@router.post("/{scan_id}/findings/{finding_id}/ai/local-result")
-def save_local_ai_result(
-    scan_id: int,
-    finding_id: int,
-    request: LocalAIResultRequest,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    raise HTTPException(
-        status_code=410,
-        detail="Analyst-local Ollama fallback has been retired. Llama 3.2 now uses Cloudflare Workers AI.",
-    )
 
 
 # UPDATE FINDING STATUS

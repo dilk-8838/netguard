@@ -1,4 +1,5 @@
 import difflib
+from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -62,6 +63,51 @@ def build_configuration_diff(
         "unified_diff": unified_diff
     }
 
+def _finding_occurrence_key(finding: dict) -> tuple[str, str]:
+    return (
+        str(finding.get("rule_id") or ""),
+        str(finding.get("evidence") or "").strip(),
+    )
+
+
+def _finding_summary(finding: dict) -> dict:
+    return {
+        "rule_id": finding.get("rule_id"),
+        "title": finding.get("title"),
+        "severity": finding.get("severity"),
+        "evidence": finding.get("evidence"),
+    }
+
+
+def compare_findings(
+    baseline_findings: list[dict],
+    simulated_findings: list[dict],
+) -> tuple[list[dict], list[dict], list[dict]]:
+    baseline = defaultdict(list)
+    simulated = defaultdict(list)
+
+    for finding in baseline_findings:
+        baseline[_finding_occurrence_key(finding)].append(finding)
+
+    for finding in simulated_findings:
+        simulated[_finding_occurrence_key(finding)].append(finding)
+
+    resolved = []
+    new = []
+    unchanged = []
+
+    for key in set(baseline) | set(simulated):
+        before = baseline.get(key, [])
+        after = simulated.get(key, [])
+        common = min(len(before), len(after))
+
+        unchanged.extend(_finding_summary(item) for item in after[:common])
+        resolved.extend(_finding_summary(item) for item in before[common:])
+        new.extend(_finding_summary(item) for item in after[common:])
+
+    return resolved, new, unchanged
+
+
 def get_db():
     db = SessionLocal()
 
@@ -110,45 +156,10 @@ def simulate_configuration(
     baseline_findings = baseline_result["findings"]
     simulated_findings = simulated_result["findings"]
 
-    baseline_rules = {
-        finding["rule_id"]: finding
-        for finding in baseline_findings
-    }
-
-    simulated_rules = {
-        finding["rule_id"]: finding
-        for finding in simulated_findings
-    }
-
-    resolved_findings = [
-        {
-            "rule_id": rule_id,
-            "title": finding["title"],
-            "severity": finding["severity"]
-        }
-        for rule_id, finding in baseline_rules.items()
-        if rule_id not in simulated_rules
-    ]
-
-    new_findings = [
-        {
-            "rule_id": rule_id,
-            "title": finding["title"],
-            "severity": finding["severity"]
-        }
-        for rule_id, finding in simulated_rules.items()
-        if rule_id not in baseline_rules
-    ]
-
-    unchanged_findings = [
-        {
-            "rule_id": rule_id,
-            "title": finding["title"],
-            "severity": finding["severity"]
-        }
-        for rule_id, finding in simulated_rules.items()
-        if rule_id in baseline_rules
-    ]
+    resolved_findings, new_findings, unchanged_findings = compare_findings(
+        baseline_findings,
+        simulated_findings,
+    )
 
     baseline_scores = baseline_result["scores"]
     simulated_scores = simulated_result["scores"]

@@ -98,7 +98,7 @@ RULES = {
 
     "HTTP-001": {
         "title": "HTTP management access enabled",
-        "description": "The Cisco device has HTTP management enabled.",
+        "description": "The device has HTTP management enabled.",
         "severity": "High",
         "category": "Management Access",
         "framework": "CIS",

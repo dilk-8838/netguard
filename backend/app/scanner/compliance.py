@@ -75,15 +75,19 @@ def check_interfaces(normalized_config: dict) -> list:
     for interface in normalized_config.get("interfaces", []):
 
         if interface.get("enabled") is False:
+            interface_name = interface.get("name")
+            evidence = (
+                normalized_config.get("evidence", {}).get(
+                    f"interface:{interface_name}:state"
+                )
+                or f"Interface {interface_name} is explicitly administratively disabled."
+            )
             findings.append(
                 create_finding(
                     "INT-001",
-                    evidence=(
-                        f"interface {interface.get('name')} "
-                        "followed by shutdown."
-                    ),
+                    evidence=evidence,
                     description_override=(
-                        f"Interface {interface.get('name')} "
+                        f"Interface {interface_name} "
                         "is administratively disabled."
                     )
                 )
@@ -210,18 +214,6 @@ def check_vty_authentication(normalized_config: dict) -> dict | None:
         )
 
     return None
-
-COMPLIANCE_RULES = [
-    check_telnet,
-    check_ssh_disabled,
-    check_logging_disabled,
-    check_http_management,
-    check_password_encryption,
-    check_vty_authentication,
-    check_enable_secret,
-    check_logging_configuration
-]
-
 
 def run_compliance_checks(normalized_config: dict) -> list:
     findings = []

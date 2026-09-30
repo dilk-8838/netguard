@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {BrowserRouter,useNavigate,useLocation,useParams,Routes,Route,NavLink,Navigate} from 'react-router-dom';
 import {ShieldCheck,LayoutDashboard,UploadCloud,Search,FileText,History,FlaskConical,Brain,Settings,LifeBuoy,UserCircle,LogOut,Menu, X,ArrowUpRight,AlertTriangle,CheckCircle2,ChevronDown,Download,RefreshCw,Eye,EyeOff,GitCompareArrows,SlidersHorizontal,Pencil,
 Trash2} from 'lucide-react';
-import {api,AIMode,Configuration,Dashboard,Finding,FindingStatus,Report,PolicyEvaluation,Scan,ScanBatch,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
+import {api,AIMode,NewAIMode,Configuration,Dashboard,Finding,FindingStatus,Report,PolicyEvaluation,Scan,ScanBatch,FindingAIResult,Simulation,errorMessage,type User} from './lib/api';
 import './styles.css';
 
 
@@ -339,7 +339,7 @@ function UploadPage(){
   const [drag,setDrag]=useState(false);
   const [result,setResult]=useState<any>(restored?.result);
   const [batch,setBatch]=useState<ScanBatch|undefined>(restored?.batch);
-  const [mode,setMode]=useState<AIMode>(restored?.mode==='Local Llama'?'Llama 3.2':restored?.mode||'NVIDIA NIM');
+  const [mode,setMode]=useState<NewAIMode>(restored?.mode==='Llama 3.2'||restored?.mode==='None'||restored?.mode==='NVIDIA NIM'?restored.mode:'NVIDIA NIM');
   const [phase,setPhase]=useState<'idle'|'uploading'|'scanning'>('idle');
   const [err,setErr]=useState('');
   const [providerStatus,setProviderStatus]=useState<any>();
@@ -537,7 +537,7 @@ function UploadPage(){
           <div className="provider">
             <span className="eyebrow">STEP 2 · EXPLANATION PROVIDER</span>
             <p className="provider-note">Findings are determined by NetGuard rules. AI is used only to explain detected evidence.</p>
-            {(['NVIDIA NIM','Llama 3.2','None'] as AIMode[]).map(x=>{
+            {(['NVIDIA NIM','Llama 3.2','None'] as NewAIMode[]).map(x=>{
               const unavailable=x==='Llama 3.2' && providerStatus?.llama_3_2?.available===false;
               return <button className={mode===x?'selected':''} key={x} onClick={()=>!unavailable&&setMode(x)} disabled={busy||unavailable||Boolean(activeBatch)}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}{unavailable&&<Badge tone="neutral">{providerStatus?.llama_3_2?.quota_exhausted?'Daily quota used':'Unavailable'}</Badge>}</button>
             })}
@@ -748,7 +748,7 @@ function ScanPage() {
           <PageTitle
             eyebrow={`SCAN #${scan.scan_number} · ${scan.status}`}
             title="Security results"
-            body={`${scan.configuration?.vendor || 'Configuration'} · ${scan.ai_mode} explanation layer`}
+            body={`${scan.configuration?.vendor || 'Configuration'} · ${displayAiMode(scan.ai_mode)} explanation layer`}
             action={
               <NavLink
                 className="secondary"
@@ -782,7 +782,7 @@ function ScanPage() {
               <strong>
                 {scan.total_findings ?? 0}
               </strong>
-              <span>{scan.ai_mode} selected</span>
+              <span>{displayAiMode(scan.ai_mode)} selected</span>
             </div>
 
             <div className="metric">
@@ -974,6 +974,44 @@ function extractAISection(
     .slice(contentStart, end)
     .trim();
 }
+function scansAreComparable(a?:Scan,b?:Scan){
+  if(!a||!b)return false;
+  const aDevice=a.configuration?.device_name?.trim().toLowerCase();
+  const bDevice=b.configuration?.device_name?.trim().toLowerCase();
+  if(aDevice&&bDevice)return aDevice===bDevice;
+  const aConfig=a.configuration?.configuration_id;
+  const bConfig=b.configuration?.configuration_id;
+  return aConfig!==undefined&&bConfig!==undefined&&aConfig===bConfig;
+}
+function comparisonFindingKey(finding:Finding){
+  const evidence=(finding.evidence||'').trim();
+  return evidence?`${finding.rule_id}::${evidence}`:finding.rule_id;
+}
+function compareFindingOccurrences(previous:Finding[],current:Finding[]){
+  const previousBuckets=new Map<string,Finding[]>();
+  const currentBuckets=new Map<string,Finding[]>();
+  for(const finding of previous){
+    const key=comparisonFindingKey(finding);
+    previousBuckets.set(key,[...(previousBuckets.get(key)||[]),finding]);
+  }
+  for(const finding of current){
+    const key=comparisonFindingKey(finding);
+    currentBuckets.set(key,[...(currentBuckets.get(key)||[]),finding]);
+  }
+  const newFindings:Finding[]=[];
+  const resolvedFindings:Finding[]=[];
+  const persistentFindings:Finding[]=[];
+  const keys=new Set([...previousBuckets.keys(),...currentBuckets.keys()]);
+  for(const key of keys){
+    const before=previousBuckets.get(key)||[];
+    const after=currentBuckets.get(key)||[];
+    const common=Math.min(before.length,after.length);
+    persistentFindings.push(...after.slice(0,common));
+    resolvedFindings.push(...before.slice(common));
+    newFindings.push(...after.slice(common));
+  }
+  return {newFindings,resolvedFindings,persistentFindings};
+}
 function ScanComparisonPage() {
   const [scans, setScans] = useState<Scan[]>([]);
   const [baseScanId, setBaseScanId] = useState<number>(()=>Number(sessionStorage.getItem('netguard.compare.base')||0));
@@ -1011,10 +1049,13 @@ function ScanComparisonPage() {
   useEffect(()=>{if(baseScanId)sessionStorage.setItem('netguard.compare.base',String(baseScanId));if(currentScanId)sessionStorage.setItem('netguard.compare.current',String(currentScanId))},[baseScanId,currentScanId]);
 
   useEffect(() => {
+    const baseCandidate=scans.find(scan=>scan.scan_id===baseScanId);
+    const currentCandidate=scans.find(scan=>scan.scan_id===currentScanId);
     if (
       !baseScanId ||
       !currentScanId ||
-      baseScanId === currentScanId
+      baseScanId === currentScanId ||
+      !scansAreComparable(baseCandidate,currentCandidate)
     ) {
       setBaseFindings([]);
       setCurrentFindings([]);
@@ -1051,33 +1092,9 @@ function ScanComparisonPage() {
     (scan) => scan.scan_id === currentScanId
   );
 
-  const baseMap = new Map(
-    baseFindings.map((finding) => [
-      finding.rule_id,
-      finding
-    ])
-  );
-
-  const currentMap = new Map(
-    currentFindings.map((finding) => [
-      finding.rule_id,
-      finding
-    ])
-  );
-
-  const newFindings = currentFindings.filter(
-    (finding) =>
-      !baseMap.has(finding.rule_id)
-  );
-
-  const resolvedFindings = baseFindings.filter(
-    (finding) =>
-      !currentMap.has(finding.rule_id)
-  );
-
-  const persistentFindings = currentFindings.filter(
-    (finding) =>
-      baseMap.has(finding.rule_id)
+  const {newFindings,resolvedFindings,persistentFindings}=compareFindingOccurrences(
+    baseFindings,
+    currentFindings
   );
 
   const riskDelta =
@@ -1229,6 +1246,10 @@ function ScanComparisonPage() {
       ) : baseScanId === currentScanId ? (
         <ErrorBox
           message="Select two different scans."
+        />
+      ) : !scansAreComparable(baseScan,currentScan) ? (
+        <ErrorBox
+          message="Select two scans for the same device. NetGuard will not compare unrelated device configurations."
         />
       ) : busy ? (
         <div className="loading operation-loading">
@@ -2408,7 +2429,7 @@ function AIPage() {
   // --------------------------------------------------
 
   const remediationGuide =
-    data
+    data && selectedScan?.configuration?.vendor === 'Cisco'
       ? REMEDIATION_GUIDES[data.rule_id]
       : undefined;
 
@@ -2502,7 +2523,7 @@ function AIPage() {
             >
               Scan #{scan.scan_number}
               {' · '}
-              {scan.ai_mode}
+              {displayAiMode(scan.ai_mode)}
             </option>
           ))}
         </select>
@@ -2545,7 +2566,7 @@ function AIPage() {
 
         {selectedScan && (
           <Badge tone="green">
-            Provider: {selectedScan.ai_mode}
+            Provider: {displayAiMode(selectedScan.ai_mode)}
           </Badge>
         )}
 
@@ -3153,7 +3174,7 @@ function FindingsPage() {
 
           {scans.map((scan) => (
             <option key={scan.scan_id} value={scan.scan_id}>
-              Scan {scan.scan_number} · {scan.ai_mode}
+              Scan {scan.scan_number} · {displayAiMode(scan.ai_mode)}
             </option>
           ))}
         </select>
@@ -3259,7 +3280,7 @@ function ReportsPage() {
         >
           {scans.map((scan) => (
             <option key={scan.scan_id} value={scan.scan_id}>
-              Scan {scan.scan_number} · {scan.ai_mode}
+              Scan {scan.scan_number} · {displayAiMode(scan.ai_mode)}
             </option>
           ))}
         </select>
@@ -3622,7 +3643,7 @@ function FunctionalSettings({user,onLogout,theme,setTheme}:{user:User;onLogout:(
  const llama=providerStatus?.llama_3_2;
  return <><PageTitle eyebrow="ACCOUNT SETTINGS" title="Settings" body="Control interface preferences locally and review AI-provider availability."/><div className="settings-grid"><section className="panel"><div className="section-heading"><div><span className="eyebrow">APPEARANCE</span><h2>Interface preferences</h2></div><Badge tone="neutral">Browser-local</Badge></div><div className="setting-row appearance-select-row"><div><b>Appearance</b><p>Choose how NetGuard should look.</p></div><select aria-label="Appearance theme" value={theme} onChange={e=>setTheme(e.target.value as Theme)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div><div className="setting-row"><div><b>Interface density</b><p>Adjust spacing across the console.</p></div><select value={density} onChange={e=>setDensity(e.target.value)}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div><div className="setting-row"><div><b>Reduced motion</b><p>Limit non-essential interface animation.</p></div><button className={`toggle ${motion?'on':''}`} aria-pressed={motion} onClick={()=>setMotion(!motion)}><span/></button></div><div className="setting-row"><div><b>Llama 3.2</b><p>Open-source Llama inference via Cloudflare Workers AI. When the daily free allocation is exhausted, NetGuard disables this provider automatically until the 00:00 UTC reset.</p>{llama?.detail&&<small className={llama.available?'saved':'field-hint'}>{llama.detail}</small>}{llama?.disabled_until&&<small className="field-hint">Available again after {fmt(llama.disabled_until)}</small>}</div><div className="toolbar"><Badge tone={llama?.available?'green':'neutral'}>{llama?.available?'Available':llama?.quota_exhausted?'Daily quota used':'Unavailable'}</Badge><button className="secondary" onClick={()=>void refreshProviders()}>Refresh status</button></div></div><div className="settings-actions"><button className="secondary" onClick={reset}>Reset preferences</button><button className="primary" onClick={save}>Save preferences</button>{saved&&<span className="saved">Saved locally</span>}</div></section><section className="panel"><div className="section-heading"><div><span className="eyebrow">SECURITY & SESSIONS</span><h2>Account protection</h2></div><Badge tone="green">Authenticated</Badge></div><div className="setting-row"><div><b>Current account</b><p>{user.email}</p></div><span className="account-id">ID {user.id}</span></div><div className="setting-row"><div><b>Session control</b><p>Log out all active sessions using the authenticated backend endpoint.</p></div><button className="secondary" disabled={busy} onClick={allSessions}>{busy?'Signing out…':'Log out all sessions'}</button></div>{err&&<ErrorBox message={err}/>}<div className="security-note"><ShieldCheck size={17}/><span>Session cookies remain HttpOnly and are never read by this interface.</span></div></section></div></>
 }
-const helpTopics=[['What is NetGuard?','NetGuard is an evidence-led configuration security console. It uses the backend compliance engine as the source of truth for vendor detection, findings, scores, remediation, and reports.'],['How the workflow works','Upload configuration → Vendor detection → Compliance scan → Findings → AI explanation → Report. Each step is backed by the authenticated backend and uses your real configuration data.'],['Severity, security score, and compliance','High, Medium, and Low describe deterministic finding severity. Security Score is a 0–100 weighted posture score where higher is safer; the current general compliance score uses the same weighted heuristic. Neither is generated in the frontend.'],['Using Findings and status updates','Select a scan in Findings, filter by severity or status, and expand a finding to review what is wrong, evidence, framework, control, and remediation. Change status to Open, In Progress, or Resolved; the update is saved through the backend.'],['Configuration Simulator','Choose an uploaded configuration as the baseline, paste a proposed configuration, and run a what-if analysis. The original stored configuration is never modified.'],['AI providers','None skips explanation generation. Llama 3.2 uses Cloudflare Workers AI and is automatically disabled for the rest of the UTC day if the free daily neuron allocation is exhausted. NVIDIA NIM uses hosted inference. AI explains findings NetGuard has already detected; it does not create or change findings or scores.'],['Common problems','Use a supported file extension. Single-device configs are limited to 5 MB; a detectable single-file multi-device bundle or multi-file batch may total up to 100 MB. A session-expired message means you should sign in again.'],['Upload limitations and privacy','Only .txt, .cfg, and .conf files are accepted. New uploads are encrypted before persistent storage; hosted AI receives only finding-level data and NetGuard redacts recognized secret patterns before NVIDIA inference.']];
+const helpTopics=[['What is NetGuard?','NetGuard is an evidence-led configuration security console. It uses the backend compliance engine as the source of truth for vendor detection, findings, scores, remediation, and reports.'],['How the workflow works','Upload configuration → Vendor detection → Compliance scan → Findings → AI explanation → Report. Each step is backed by the authenticated backend and uses your real configuration data.'],['Severity, security score, and compliance','High, Medium, and Low describe deterministic finding severity. Security Score is a 0–100 weighted posture score where higher is safer; the current general compliance score uses the same weighted heuristic. Neither is generated in the frontend.'],['Using Findings and status updates','Select a scan in Findings, filter by severity or status, and expand a finding to review what is wrong, evidence, framework, control, and remediation. Change status to Open, In Progress, or Resolved; the update is saved through the backend.'],['Configuration Simulator','Choose an uploaded configuration as the baseline, paste a proposed configuration, and run a what-if analysis. The original stored configuration is never modified.'],['AI providers','None skips explanation generation. Llama 3.2 uses Cloudflare Workers AI and is automatically disabled for the rest of the UTC day if the free daily neuron allocation is exhausted. NVIDIA NIM uses hosted inference. AI explains findings NetGuard has already detected; it does not create or change findings or scores.'],['Common problems','Use a supported file extension. Single-device configs are limited to 5 MB; a detectable single-file multi-device bundle or multi-file batch may total up to 100 MB. A session-expired message means you should sign in again.'],['Upload limitations and privacy','Only .txt, .cfg, and .conf files are accepted. New uploads are encrypted before persistent storage; hosted AI receives only finding-level data and NetGuard redacts recognized secret patterns before hosted inference.']];
 function FunctionalHelp(){const [query,setQuery]=useState('');const [open,setOpen]=useState<number|null>(null);const topics=helpTopics.filter(([title,body])=>(title+' '+body).toLowerCase().includes(query.toLowerCase()));return <><PageTitle eyebrow="SUPPORT CENTRE" title="Help & Support" body="Understand the NetGuard workflow, outputs, and safe review practices."/><div className="help-search"><Search size={17}/><input aria-label="Search help" placeholder="Search the NetGuard help centre…" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="help-grid">{topics.map(([title,body],i)=><article className={`help-card ${open===i?'expanded':''}`} key={title}><button onClick={()=>setOpen(open===i?null:i)} aria-expanded={open===i}><span>{title}</span><ChevronDown size={16}/></button>{open===i&&<p>{body}</p>}</article>)}</div>{!topics.length&&<Empty title="No help topics match your search." body="Try a different term such as upload, score, AI, or simulator."/>}</>}
 function FunctionalProfile({user,onLogout}:{user:User;onLogout:()=>Promise<void>}){const [busy,setBusy]=useState(false);const [err,setErr]=useState('');const [passwordOpen,setPasswordOpen]=useState(false);const [passwordBusy,setPasswordBusy]=useState(false);const [passwordSuccess,setPasswordSuccess]=useState('');const [passwordError,setPasswordError]=useState('');const [values,setValues]=useState({current_password:'',new_password:'',confirm_password:''});const [visible,setVisible]=useState({current:false,new:false,confirm:false});async function all(){setBusy(true);setErr('');try{await api.auth.logoutAll();await onLogout()}catch(e){setErr(errorMessage(e))}finally{setBusy(false)}}function closePassword(){if(passwordBusy)return;setPasswordOpen(false);setPasswordError('');setPasswordSuccess('');setValues({current_password:'',new_password:'',confirm_password:''})}async function submitPassword(e:React.FormEvent){e.preventDefault();setPasswordError('');setPasswordSuccess('');if(!values.current_password||!values.new_password||!values.confirm_password){setPasswordError('All password fields are required.');return}if(values.new_password.length<8){setPasswordError('New password must be at least 8 characters.');return}if(values.new_password!==values.confirm_password){setPasswordError('New password and confirmation must match.');return}setPasswordBusy(true);try{await api.auth.changePassword({current_password:values.current_password,new_password:values.new_password});setValues({current_password:'',new_password:'',confirm_password:''});setPasswordSuccess('Password changed successfully.');setTimeout(()=>{setPasswordOpen(false);setPasswordSuccess('')},1600)}catch(e){setPasswordError(errorMessage(e))}finally{setPasswordBusy(false)}}const field=(key:'current_password'|'new_password'|'confirm_password',label:string,showKey:'current'|'new'|'confirm')=><label>{label}<span className="password-field"><input type={visible[showKey]?'text':'password'} value={values[key]} onChange={e=>setValues({...values,[key]:e.target.value})} autoComplete={key==='current_password'?'current-password':'new-password'} disabled={passwordBusy}/><button type="button" aria-label={visible[showKey]?`Hide ${label}`:`Show ${label}`} onClick={()=>setVisible({...visible,[showKey]:!visible[showKey]})}>{visible[showKey]?<EyeOff size={16}/>:<Eye size={16}/>}</button></span></label>;return <><PageTitle eyebrow="OPERATOR PROFILE" title="Profile" body="Your authenticated NetGuard account and session controls."/><div className="panel profile-hero"><div className="profile-header"><div className="profile-icon"><UserCircle size={52}/></div><div><span className="eyebrow">NETGUARD OPERATOR</span><h2>{user.full_name}</h2><p>{user.email}</p></div></div><Badge tone="green">Authenticated</Badge></div><div className="panel"><div className="section-heading"><div><span className="eyebrow">ACCOUNT DETAILS</span><h2>Identity and access</h2></div></div><div className="metadata"><span>FULL NAME<strong>{user.full_name}</strong></span><span>EMAIL ADDRESS<strong>{user.email}</strong></span><span>OPERATOR ID<strong>{user.id}</strong></span><span>AUTHENTICATION<strong>Session active</strong></span></div><div className="profile-actions"><NavLink className="secondary" to="/settings"><Settings size={16}/>Open settings</NavLink><button className="secondary" onClick={()=>{setPasswordOpen(true);setPasswordError('');setPasswordSuccess('')}}>Change password</button><button className="secondary" disabled={busy} onClick={all}>{busy?'Signing out…':'Log out all sessions'}</button></div>{passwordOpen&&<div className="password-panel"><div className="section-heading"><div><span className="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div><button className="icon-btn" onClick={closePassword} aria-label="Close password form">×</button></div><form className="password-form" onSubmit={submitPassword}>{field('current_password','Current password','current')}{field('new_password','New password','new')}{field('confirm_password','Confirm new password','confirm')}{passwordError&&<ErrorBox message={passwordError}/>} {passwordSuccess&&<div className="success-line"><CheckCircle2 size={16}/>{passwordSuccess}</div>}<div className="profile-actions"><button type="button" className="secondary" onClick={closePassword} disabled={passwordBusy}>Cancel</button><button type="submit" className="primary" disabled={passwordBusy}>{passwordBusy?'Changing password…':'Change password'}</button></div></form></div>}{err&&<ErrorBox message={err}/>}</div></>}
 type PolicyPack = {

@@ -118,7 +118,7 @@ export function RemediationPage() {
     return () => { active = false; };
   }, [scanId, findingId]);
 
-  const runbook = useMemo(() => finding?.rule_id ? runbooks[finding.rule_id] ?? null : null, [finding]);
+  const runbook = useMemo(() => scan?.vendor === 'Cisco' && finding?.rule_id ? runbooks[finding.rule_id] ?? null : null, [scan, finding]);
   const current = runbook?.steps[stepIndex];
   async function copyCommand() {
     if (!current) return;
@@ -133,7 +133,7 @@ export function RemediationPage() {
     {!loading && !error && !finding && <Panel><p className="muted-copy">The selected finding was not returned for this scan.</p></Panel>}
     {!loading && !error && finding && <>
       <Panel className="remediation-finding"><div className="finding-summary-top"><SeverityBadge severity={finding.severity} /><span className="rule-code">{displayValue(finding.rule_id)}</span></div><h2>{displayValue(finding.title, 'Finding title unavailable')}</h2><p className="scan-context-line">Scan #{displayValue(scan?.scan_number)} <span>·</span> {displayValue(scan?.device_name, 'Device name unavailable')}</p></Panel>
-      {!runbook && <Panel className="runbook-unavailable"><ShieldAlert size={19} /><div><strong>No deterministic runbook is defined for this rule.</strong><p>Consult your organization’s approved operations procedure. No command has been generated.</p></div></Panel>}
+      {!runbook && <Panel className="runbook-unavailable"><ShieldAlert size={19} /><div><strong>{scan?.vendor && scan.vendor !== 'Cisco' ? 'Deterministic CLI runbooks are currently Cisco-only.' : 'No deterministic runbook is defined for this rule.'}</strong><p>Consult your organization’s approved operations procedure and the finding remediation guidance. No vendor command has been generated.</p></div></Panel>}
       {runbook && current && <>
         <div className="runbook-progress"><span>STEP {stepIndex + 1} OF {runbook.steps.length}</span><div>{runbook.steps.map((step, index) => <i key={step.title} className={index <= stepIndex ? 'done' : ''} />)}</div></div>
         <Panel className="runbook-step-card">

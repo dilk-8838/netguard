@@ -1,4 +1,6 @@
 from app.scanner.applicability import control_applicability
+from app.scanner.compliance import run_compliance_checks
+from app.api.simulator import compare_findings
 from app.scanner.bundle import split_configuration_bundle
 from app.scanner.parser import parse_cisco_config
 from app.scanner.vendor_parsers import (
@@ -119,3 +121,28 @@ def test_fortinet_interface_evidence_is_recorded():
     )
     assert parsed["interfaces"][0]["enabled"] is False
     assert "interface:wan1:state" in parsed["evidence"]
+
+
+
+def test_fortinet_disabled_interface_uses_vendor_evidence():
+    normalized = normalize_generic(parse_fortinet_config(
+        'config system interface\n edit "wan1"\n  set status down\n next\nend'
+    ))
+    findings = run_compliance_checks(normalized)
+    finding = next(item for item in findings if item["rule_id"] == "INT-001")
+    assert "set status down" in finding["evidence"]
+    assert "followed by shutdown" not in finding["evidence"]
+
+
+def test_simulator_comparison_preserves_duplicate_rule_occurrences():
+    baseline = [
+        {"rule_id": "INT-001", "title": "Disabled", "severity": "Low", "evidence": "interface a down"},
+        {"rule_id": "INT-001", "title": "Disabled", "severity": "Low", "evidence": "interface b down"},
+    ]
+    simulated = [
+        {"rule_id": "INT-001", "title": "Disabled", "severity": "Low", "evidence": "interface b down"},
+    ]
+    resolved, new, unchanged = compare_findings(baseline, simulated)
+    assert [item["evidence"] for item in resolved] == ["interface a down"]
+    assert new == []
+    assert [item["evidence"] for item in unchanged] == ["interface b down"]

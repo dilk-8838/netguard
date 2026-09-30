@@ -1,4 +1,5 @@
 export type AIMode='None'|'Llama 3.2'|'Local Llama'|'NVIDIA NIM';
+export type NewAIMode='None'|'Llama 3.2'|'NVIDIA NIM';
 export type FindingStatus='Open'|'In Progress'|'Resolved';
 export interface User { id:number; full_name:string; email:string }
 export interface Configuration { id?:number; configuration_id?:number; filename:string; file_size:number; file_hash?:string; detected_vendor?:string; selected_vendor?:string|null;vendor?: string; created_at?:string }
@@ -182,7 +183,7 @@ export const api={
  },
  scanBatches:{
   list:()=>request<ScanBatch[]>('/api/scan-batches'),
-  create:(configuration_ids:number[],ai_mode:AIMode)=>request<ScanBatch>('/api/scan-batches',{method:'POST',body:JSON.stringify({configuration_ids,ai_mode})}),
+  create:(configuration_ids:number[],ai_mode:NewAIMode)=>request<ScanBatch>('/api/scan-batches',{method:'POST',body:JSON.stringify({configuration_ids,ai_mode})}),
   get:(id:number)=>request<ScanBatch>(`/api/scan-batches/${id}`),
   resume:(id:number)=>request<{batch_id:number;status:string;message:string}>(`/api/scan-batches/${id}/resume`,{method:'POST'}),
   reportPdf:async(id:number)=>{
@@ -204,7 +205,7 @@ export const api={
       method:'POST',
       body:JSON.stringify(body)
     }
-  ),dashboard:()=>request<Dashboard>('/api/scans/dashboard'),create:(configuration_id:number,ai_mode:AIMode)=>request<Scan>(
+  ),dashboard:()=>request<Dashboard>('/api/scans/dashboard'),create:(configuration_id:number,ai_mode:NewAIMode)=>request<Scan>(
   `/api/scans?configuration_id=${configuration_id}&ai_mode=${encodeURIComponent(ai_mode)}`,
   {
     method:'POST'

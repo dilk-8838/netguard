@@ -189,6 +189,14 @@ function normalizeFinding(value: unknown): FindingRecord {
   return { ...record, finding_id: requiredId(record.finding_id, 'finding_id') };
 }
 
+function normalizeGeneratedFinding(value: unknown): FindingRecord {
+  const record = asRecord(value, 'generated finding');
+  return {
+    ...record,
+    finding_id: canonicalId(record.finding_id),
+  };
+}
+
 function normalizeDashboard(value: unknown): DashboardResponse {
   const record = asRecord(value, 'dashboard');
   const latest = record.latest_scan === null ? null : normalizeScan(record.latest_scan as BackendDashboardResponse['latest_scan']);
@@ -256,7 +264,7 @@ function normalizeSimulator(value: unknown): SimulatorResult {
     };
   }
 
-  const normalizeFindingArray = (list: unknown, label: string) => list === undefined ? undefined : asArray(list, label).map(normalizeFinding);
+  const normalizeFindingArray = (list: unknown, label: string) => list === undefined ? undefined : asArray(list, label).map(normalizeGeneratedFinding);
   let findings: SimulatorResult['findings'];
   if (record.findings !== undefined && record.findings !== null) {
     const grouped = asRecord(record.findings, 'simulator findings');
