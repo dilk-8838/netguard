@@ -134,6 +134,33 @@ async function request<T>(path:string, init:RequestInit={}):Promise<T>{
 }
  return res.status===204?undefined as T:res.json();
 }
+async function runClientLocalOllama(payload:any):Promise<string>{
+ const base=(localStorage.getItem('netguard_ollama_url')||'http://127.0.0.1:11434').replace(/\/+$/,'');
+ let response:Response;
+ try{
+  response=await fetch(base+'/api/chat',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({
+    model:payload.model,
+    stream:false,
+    messages:[
+     {role:'system',content:payload.system_prompt},
+     {role:'user',content:payload.user_prompt}
+    ],
+    options:{temperature:0.2}
+   })
+  });
+ }catch{
+  throw new Error('Local Llama could not reach Ollama on this device. Start Ollama, allow the NetGuard origin, and verify the Local Ollama URL in Settings.');
+ }
+ if(!response.ok)throw new Error('Local Ollama returned HTTP '+response.status+'. Check that the configured model is installed.');
+ const data=await response.json();
+ const content=data?.message?.content;
+ if(typeof content!=='string'||!content.trim())throw new Error('Local Ollama returned an empty explanation.');
+ return content;
+}
+
 export const api={
  aiProviders:()=>request<any>('/api/ai/providers'),
  auth:{me:()=>request<User>('/api/auth/me'),login:(body:{email:string;password:string})=>request('/api/auth/login',{method:'POST',body:JSON.stringify(body)}),register:(body:{full_name:string;email:string;password:string})=>request('/api/auth/register',{method:'POST',body:JSON.stringify(body)}),changePassword:(body:{current_password:string;new_password:string}) =>
@@ -182,10 +209,17 @@ reportPdf:async(id:number)=>{
  const res=await fetch(`${BASE}/api/scans/${id}/report.pdf`,{credentials:'include',cache:'no-store'});
  if(!res.ok) throw new Error('Unable to generate PDF report.');
  return res.blob();
-},ai:(id:number)=>request<AIResult>(`/api/scans/${id}/ai`),findingAI:(scan:number,finding:number)=>
-  request<FindingAIResult>(
-    `/api/scans/${scan}/findings/${finding}/ai`
-  ),updateFinding:(scan:number,finding:number,status:FindingStatus)=>request(`/api/scans/${scan}/findings/${finding}?status=${encodeURIComponent(status)}`,{method:'PATCH'})},
+},ai:(id:number)=>request<AIResult>(`/api/scans/${id}/ai`),findingAI:async(scan:number,finding:number)=>{
+  const initial=await request<any>(`/api/scans/${scan}/findings/${finding}/ai`);
+  if(initial?.requires_local_ollama&&initial?.local_ollama){
+    const content=await runClientLocalOllama(initial.local_ollama);
+    return request<FindingAIResult>(
+      `/api/scans/${scan}/findings/${finding}/ai/local-result`,
+      {method:'POST',body:JSON.stringify({content})}
+    );
+  }
+  return initial as FindingAIResult;
+},updateFinding:(scan:number,finding:number,status:FindingStatus)=>request(`/api/scans/${scan}/findings/${finding}?status=${encodeURIComponent(status)}`,{method:'PATCH'})},
  simulator:{run:(id:number,simulated_config:string)=>request<Simulation>(`/api/simulator/${id}`,{method:'POST',body:JSON.stringify({simulated_config})})}
 };
 export function errorMessage(e:unknown){return e instanceof Error?e.message:'Something went wrong. Please try again.'}
