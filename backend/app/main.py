@@ -1,4 +1,6 @@
 import hashlib
+import threading
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -20,7 +22,7 @@ from app.api.standards import router as standards_router
 from app.models.finding import Finding
 from app.models.scan_batch import ScanBatch
 from app.models.scan_batch_item import ScanBatchItem
-from app.api.scan_batches import router as scan_batch_router
+from app.api.scan_batches import recover_incomplete_batches, router as scan_batch_router
 from app.api.ai_providers import router as ai_provider_router
 
 
@@ -45,10 +47,22 @@ if "config_ciphertext" not in configuration_columns:
         )
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    recovery_thread = threading.Thread(
+        target=recover_incomplete_batches,
+        name="netguard-batch-recovery",
+        daemon=True,
+    )
+    recovery_thread.start()
+    yield
+
+
 app = FastAPI(
     title="NetGuard API",
     description="Deterministic Network Security Compliance Auditor with optional AI explanations",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 default_cors_origins = [
