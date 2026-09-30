@@ -30,6 +30,10 @@ class PolicyEvaluationRequest(BaseModel):
     policy_name: str
     rule_ids: list[str]
 
+
+class LocalAIResultRequest(BaseModel):
+    content: str
+
 ALLOWED_AI_MODES = {
     "None",
     "Local Llama",
@@ -769,6 +773,87 @@ def get_scan_report_pdf(
     )
 
 
+@router.post("/{scan_id}/findings/{finding_id}/ai/local-result")
+def save_local_ai_result(
+    scan_id: int,
+    finding_id: int,
+    request: LocalAIResultRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    scan = (
+        db.query(Scan)
+        .filter(
+            Scan.id == scan_id,
+            Scan.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+
+    if scan.ai_mode != "Local Llama":
+        raise HTTPException(
+            status_code=400,
+            detail="This scan is not configured for Local Llama."
+        )
+
+    finding = (
+        db.query(Finding)
+        .filter(
+            Finding.id == finding_id,
+            Finding.scan_id == scan.id,
+        )
+        .first()
+    )
+    if not finding:
+        raise HTTPException(status_code=404, detail="Finding not found.")
+
+    finding_data = {
+        "rule_id": finding.rule_id,
+        "title": finding.title,
+        "description": finding.description,
+        "severity": finding.severity,
+        "evidence": finding.evidence,
+        "remediation": finding.remediation,
+    }
+
+    from app.services.local_ai_service import format_local_ai_explanation
+
+    explanation = format_local_ai_explanation(
+        request.content,
+        finding_data,
+    )
+
+    cache_fingerprint = build_ai_cache_fingerprint(
+        finding_data,
+        "Local Llama",
+    )
+    finding.ai_analysis_cache = json.dumps(
+        explanation,
+        ensure_ascii=False,
+    )
+    finding.ai_cache_mode = "Local Llama"
+    finding.ai_cache_version = AI_CACHE_VERSION
+    finding.ai_cache_fingerprint = cache_fingerprint
+    finding.ai_cached_at = datetime.utcnow()
+    db.commit()
+
+    cache_key = (finding.id, cache_fingerprint)
+    AI_EXPLANATION_CACHE[cache_key] = explanation
+
+    return {
+        "scan_id": scan.id,
+        "scan_number": scan.user_scan_number,
+        "finding_id": finding.id,
+        "rule_id": finding.rule_id,
+        "ai_mode": "Local Llama",
+        "cached": False,
+        "cache_source": "client-local-ollama",
+        "analysis": explanation,
+    }
+
+
 # UPDATE FINDING STATUS
 @router.patch("/{scan_id}/findings/{finding_id}")
 def update_finding_status(
@@ -954,12 +1039,31 @@ def get_finding_ai_analysis(
 
     elif selected_mode == "Local Llama":
         from app.services.local_ai_service import (
-            generate_local_finding_explanation
+            build_local_ai_request,
+            generate_local_finding_explanation,
         )
 
-        explanation = generate_local_finding_explanation(
-            finding_data
-        )
+        try:
+            explanation = generate_local_finding_explanation(finding_data)
+        except HTTPException as exc:
+            if exc.status_code != 503:
+                raise
+
+            local_request = build_local_ai_request(finding_data)
+            return {
+                "scan_id": scan.id,
+                "scan_number": scan.user_scan_number,
+                "finding_id": finding.id,
+                "rule_id": finding.rule_id,
+                "ai_mode": selected_mode,
+                "cached": False,
+                "requires_local_ollama": True,
+                "local_ollama": {
+                    "model": local_request["model"],
+                    "system_prompt": local_request["system_prompt"],
+                    "user_prompt": local_request["user_prompt"],
+                },
+            }
 
     else:
         raise HTTPException(
