@@ -5,7 +5,7 @@ import { api } from '../../api/client';
 import type { ConfigurationRecord, ScanBatchRecord, ScanRecord } from '../../api/types';
 import { displayValue, EmptyState, ErrorState, formatScore, formatTimestamp, LoadingState, PageHeader, Panel, SuccessNotice, withMinDelay } from '../../components/ui';
 
-const AI_MODES = ['NVIDIA NIM', 'Local Llama', 'None'] as const;
+const AI_MODES = ['NVIDIA NIM', 'Llama 3.2', 'None'] as const;
 type AiMode = typeof AI_MODES[number];
 const allowedExtensions = ['.txt', '.cfg', '.conf'];
 const maxBytes = 5 * 1024 * 1024;
@@ -297,10 +297,10 @@ export function ScanPage() {
       <div className="step-heading"><span className="step-index">02</span><div><p className="eyebrow">STEP 2</p><h2>Choose AI provider</h2></div></div>
       <div className="ai-mode-list">
         {AI_MODES.map((option) => {
-          const localUnavailable = option === 'Local Llama' && providerStatus?.local_llama?.available === false && providerStatus?.local_llama?.client_fallback !== true;
+          const localUnavailable = option === 'Llama 3.2' && providerStatus?.llama_3_2?.available === false;
           return <button type="button" key={option} className={`ai-mode-card${mode === option ? ' selected' : ''}`} onClick={() => !localUnavailable && setMode(option)} disabled={localUnavailable}>
             <span className={`radio-mark${mode === option ? ' checked' : ''}`}>{mode === option && <Check size={12} />}</span>
-            <span><strong>{option}</strong><small>{localUnavailable ? 'Ollama unavailable' : option === 'Local Llama' && providerStatus?.local_llama?.available === false ? 'Uses Ollama running on this analyst device' : option === 'None' ? 'Deterministic findings only' : 'Generate explanation after findings exist'}</small></span>
+            <span><strong>{option}</strong><small>{localUnavailable ? (providerStatus?.llama_3_2?.quota_exhausted ? 'Daily free quota used · available after 00:00 UTC' : 'Cloudflare Llama unavailable') : option === 'Llama 3.2' ? 'Open-source Llama via Cloudflare Workers AI' : option === 'None' ? 'Deterministic findings only' : 'Generate explanation after findings exist'}</small></span>
           </button>;
         })}
       </div>
