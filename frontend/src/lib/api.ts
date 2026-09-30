@@ -1,4 +1,4 @@
-export type AIMode='None'|'Local Llama'|'NVIDIA NIM';
+export type AIMode='None'|'Llama 3.2'|'Local Llama'|'NVIDIA NIM';
 export type FindingStatus='Open'|'In Progress'|'Resolved';
 export interface User { id:number; full_name:string; email:string }
 export interface Configuration { id?:number; configuration_id?:number; filename:string; file_size:number; file_hash?:string; detected_vendor?:string; selected_vendor?:string|null;vendor?: string; created_at?:string }
@@ -117,6 +117,8 @@ async function request<T>(path:string, init:RequestInit={}):Promise<T>{
 
     if (typeof d.detail === 'string' && d.detail.trim()) {
       msg = d.detail;
+    } else if (d.detail && typeof d.detail === 'object' && typeof d.detail.message === 'string') {
+      msg = d.detail.message;
     } else if (res.status === 401) {
       msg = 'Your session has expired. Please sign in again.';
     }
@@ -227,17 +229,9 @@ reportPdf:async(id:number)=>{
  const res=await fetch(`${BASE}/api/scans/${id}/report.pdf`,{credentials:'include',cache:'no-store'});
  if(!res.ok) throw new Error('Unable to generate PDF report.');
  return res.blob();
-},ai:(id:number)=>request<AIResult>(`/api/scans/${id}/ai`),findingAI:async(scan:number,finding:number)=>{
-  const initial=await request<any>(`/api/scans/${scan}/findings/${finding}/ai`);
-  if(initial?.requires_local_ollama&&initial?.local_ollama){
-    const content=await runClientLocalOllama(initial.local_ollama);
-    return request<FindingAIResult>(
-      `/api/scans/${scan}/findings/${finding}/ai/local-result`,
-      {method:'POST',body:JSON.stringify({content})}
-    );
-  }
-  return initial as FindingAIResult;
-},updateFinding:(scan:number,finding:number,status:FindingStatus)=>request(`/api/scans/${scan}/findings/${finding}?status=${encodeURIComponent(status)}`,{method:'PATCH'})},
+},ai:(id:number)=>request<AIResult>(`/api/scans/${id}/ai`),findingAI:(scan:number,finding:number)=>
+  request<FindingAIResult>(`/api/scans/${scan}/findings/${finding}/ai`),
+updateFinding:(scan:number,finding:number,status:FindingStatus)=>request(`/api/scans/${scan}/findings/${finding}?status=${encodeURIComponent(status)}`,{method:'PATCH'})},
  simulator:{run:(id:number,simulated_config:string)=>request<Simulation>(`/api/simulator/${id}`,{method:'POST',body:JSON.stringify({simulated_config})})}
 };
 export function errorMessage(e:unknown){return e instanceof Error?e.message:'Something went wrong. Please try again.'}
