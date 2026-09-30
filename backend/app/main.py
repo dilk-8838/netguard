@@ -22,6 +22,7 @@ from app.api.standards import router as standards_router
 from app.models.finding import Finding
 from app.models.scan_batch import ScanBatch
 from app.models.scan_batch_item import ScanBatchItem
+from app.models.ai_provider_state import AIProviderState
 from app.api.scan_batches import recover_incomplete_batches, router as scan_batch_router
 from app.api.ai_providers import router as ai_provider_router
 
