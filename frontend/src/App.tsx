@@ -500,7 +500,7 @@ function UploadPage(){
             <span className="eyebrow">STEP 2 · EXPLANATION PROVIDER</span>
             <p className="provider-note">Findings are determined by NetGuard rules. AI is used only to explain detected evidence.</p>
             {(['NVIDIA NIM','Local Llama','None'] as AIMode[]).map(x=>{
-              const unavailable=x==='Local Llama' && providerStatus?.local_llama?.available===false;
+              const unavailable=x==='Local Llama' && providerStatus?.local_llama?.available===false && providerStatus?.local_llama?.client_fallback!==true;
               return <button className={mode===x?'selected':''} key={x} onClick={()=>!unavailable&&setMode(x)} disabled={busy||unavailable||Boolean(activeBatch)}><span className="radio"/>{x}{x==='NVIDIA NIM'&&<Badge tone="green">Recommended</Badge>}{unavailable&&<Badge tone="neutral">Unavailable</Badge>}</button>
             })}
           </div>
