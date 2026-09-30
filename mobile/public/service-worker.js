@@ -1,4 +1,4 @@
-const CACHE_NAME = 'netguard-static-shell-v1';
+const CACHE_NAME = 'netguard-static-shell-v3';
 const SHELL_FILES = [
   '/',
   '/manifest.webmanifest',
