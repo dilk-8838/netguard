@@ -12,8 +12,8 @@ function numericScore(value: unknown): number | null {
 
 export function ComparisonPage() {
   const [scans, setScans] = useState<ScanRecord[]>([]);
-  const [previousId, setPreviousId] = useState('');
-  const [currentId, setCurrentId] = useState('');
+  const [previousId, setPreviousId] = useState(() => sessionStorage.getItem('netguard.mobile.compare.previous') || '');
+  const [currentId, setCurrentId] = useState(() => sessionStorage.getItem('netguard.mobile.compare.current') || '');
   const [previousFindings, setPreviousFindings] = useState<FindingRecord[]>([]);
   const [currentFindings, setCurrentFindings] = useState<FindingRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,11 +27,18 @@ export function ComparisonPage() {
       const sorted = (Array.isArray(list) ? list : []).sort((a, b) => numericScanNumber(b) - numericScanNumber(a));
       setScans(sorted);
       const usable = sorted.filter((scan) => scan.scan_id);
-      if (usable.length >= 2) { setCurrentId(usable[0].scan_id || ''); setPreviousId(usable[1].scan_id || ''); }
+      if (usable.length >= 2) {
+        setCurrentId((current) => current && usable.some((scan) => scan.scan_id === current) ? current : (usable[0].scan_id || ''));
+        setPreviousId((previous) => previous && usable.some((scan) => scan.scan_id === previous) ? previous : (usable[1].scan_id || ''));
+      }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Scans could not be loaded.'); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void loadScans(); }, [loadScans]);
+  useEffect(() => {
+    if (previousId) sessionStorage.setItem('netguard.mobile.compare.previous', previousId);
+    if (currentId) sessionStorage.setItem('netguard.mobile.compare.current', currentId);
+  }, [previousId, currentId]);
 
   useEffect(() => {
     let active = true;
