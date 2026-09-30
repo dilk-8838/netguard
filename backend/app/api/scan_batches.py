@@ -47,8 +47,8 @@ def _process_batch(batch_id: int, user_id: int):
             return
 
         batch.status = "Running"
-        batch.started_at = datetime.utcnow()
-        db.commit()
+        if batch.started_at is None:
+            batch.started_at = datetime.utcnow()
 
         items = (
             db.query(ScanBatchItem)
@@ -57,7 +57,14 @@ def _process_batch(batch_id: int, user_id: int):
             .all()
         )
 
+        batch.completed_items = sum(1 for item in items if item.status == "Completed")
+        batch.failed_items = sum(1 for item in items if item.status == "Failed")
+        db.commit()
+
         for item in items:
+            if item.status in {"Completed", "Failed"}:
+                continue
+
             item.status = "Running"
             db.commit()
 
@@ -130,7 +137,6 @@ def _process_batch(batch_id: int, user_id: int):
 
                 item.scan_id = scan.id
                 item.status = "Completed"
-                batch.completed_items += 1
                 db.commit()
 
             except Exception as exc:
@@ -149,15 +155,20 @@ def _process_batch(batch_id: int, user_id: int):
                     item.status = "Failed"
                     item.error_message = str(exc)[:500]
 
-                if batch:
-                    batch.failed_items += 1
-
                 db.commit()
 
         batch = db.query(ScanBatch).filter(ScanBatch.id == batch_id).first()
         if batch:
+            final_items = (
+                db.query(ScanBatchItem)
+                .filter(ScanBatchItem.batch_id == batch.id)
+                .all()
+            )
+            batch.completed_items = sum(1 for item in final_items if item.status == "Completed")
+            batch.failed_items = sum(1 for item in final_items if item.status == "Failed")
             batch.completed_at = datetime.utcnow()
-            if batch.failed_items == 0:
+
+            if batch.failed_items == 0 and batch.completed_items == batch.total_items:
                 batch.status = "Completed"
             elif batch.completed_items == 0:
                 batch.status = "Failed"
@@ -167,6 +178,64 @@ def _process_batch(batch_id: int, user_id: int):
 
     finally:
         db.close()
+
+
+def recover_incomplete_batches():
+    """Resume queued/running batches after an API process restart.
+
+    Completed and failed items are never reprocessed. An item that was marked
+    Running when the process stopped is reset to Queued; its interrupted Scan
+    record is marked Failed so the audit trail remains explicit.
+    """
+    db = SessionLocal()
+    pending = []
+    try:
+        batches = (
+            db.query(ScanBatch)
+            .filter(ScanBatch.status.in_(["Queued", "Running"]))
+            .order_by(ScanBatch.id.asc())
+            .all()
+        )
+
+        for batch in batches:
+            items = (
+                db.query(ScanBatchItem)
+                .filter(ScanBatchItem.batch_id == batch.id)
+                .all()
+            )
+
+            for item in items:
+                if item.status == "Running":
+                    if item.scan_id:
+                        interrupted_scan = (
+                            db.query(Scan)
+                            .filter(
+                                Scan.id == item.scan_id,
+                                Scan.user_id == batch.user_id,
+                            )
+                            .first()
+                        )
+                        if interrupted_scan and interrupted_scan.status == "Running":
+                            interrupted_scan.status = "Failed"
+                            interrupted_scan.error_message = "Interrupted by backend restart; item was safely re-queued."
+                            interrupted_scan.completed_at = datetime.utcnow()
+
+                    item.scan_id = None
+                    item.status = "Queued"
+                    item.error_message = None
+
+            batch.completed_items = sum(1 for item in items if item.status == "Completed")
+            batch.failed_items = sum(1 for item in items if item.status == "Failed")
+            batch.status = "Queued"
+            batch.completed_at = None
+            pending.append((batch.id, batch.user_id))
+
+        db.commit()
+    finally:
+        db.close()
+
+    for batch_id, user_id in pending:
+        _process_batch(batch_id, user_id)
 
 
 @router.post("")
