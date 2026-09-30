@@ -42,9 +42,9 @@ export function DashboardPage() {
     {error && <ErrorState detail={error} onRetry={() => void load()} />}
     {!loading && !error && data && <>
       <Panel className="posture-panel">
-        <div className="posture-heading"><div><p className="eyebrow">CURRENT SECURITY POSTURE</p><h2>Risk &amp; compliance</h2></div><span className="verified-tag"><CheckCircle2 size={14} /> API data</span></div>
+        <div className="posture-heading"><div><p className="eyebrow">CURRENT SECURITY POSTURE</p><h2>Security &amp; compliance</h2></div><span className="verified-tag"><CheckCircle2 size={14} /> API data</span></div>
         <div className="posture-scores">
-          <div className="score-display score-risk"><span>RISK SCORE</span><strong>{formatScore(data.latest_scan?.risk_score)}</strong><small>Lower is safer</small></div>
+          <div className="score-display score-risk"><span>SECURITY SCORE</span><strong>{formatScore(data.latest_scan?.risk_score)}</strong><small>Higher is safer</small></div>
           <div className="score-divider" />
           <div className="score-display score-compliance"><span>COMPLIANCE</span><strong>{formatScore(data.latest_scan?.compliance_score)}</strong><small>Rule-based score</small></div>
         </div>
