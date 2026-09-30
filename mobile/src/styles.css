@@ -692,3 +692,64 @@ body{-webkit-tap-highlight-color:transparent}
   .app-content>.page-stack,.panel,.metric-card,.finding-card,.comparison-finding,.policy-pack-card,.scan-step-panel,.scan-complete-panel,.ai-processing-state,.analysis-origin,.explanation-card,.runbook-step-card,.change-card,.policy-result-card,.score-transition-card,.diff-panel{animation:none!important;transition:none!important}
   .state-loading::after,.processing-track span,.ai-processing-state::after,.ai-processing-orbit span{animation:none!important}
 }
+
+
+/* =========================================================
+   FINAL LIGHT MODE CONTRAST + INTERACTION FIXES
+   ========================================================= */
+:root[data-theme="light"] svg{stroke:currentColor}
+:root[data-theme="light"] .button-danger:hover:not(:disabled){
+  color:#8f2f35;
+  background:#f9e7e8;
+  border-color:#e4b9bc;
+}
+:root[data-theme="light"] .icon-button:hover,
+:root[data-theme="light"] .bottom-nav-item:hover,
+:root[data-theme="light"] .quick-action:hover,
+:root[data-theme="light"] .more-card:hover{
+  background:var(--surface-2);
+  color:var(--text);
+}
+:root[data-theme="light"] .brand-mark{
+  color:#17695f;
+  background:#e5f3ef;
+  border-color:#bad9d0;
+}
+:root[data-theme="light"] .operation-progress,
+:root[data-theme="light"] .scan-processing-note{
+  color:var(--text);
+  background:#f8fbfc;
+  border-color:#cbdce3;
+}
+:root[data-theme="light"] .operation-progress b,
+:root[data-theme="light"] .scan-processing-note strong{color:#1d3445}
+:root[data-theme="light"] .operation-progress small,
+:root[data-theme="light"] .scan-processing-note small{color:#617988}
+:root[data-theme="light"] .upload-icon{
+  color:var(--teal-strong);
+  background:#fff;
+}
+:root[data-theme="light"] .state-icon,
+:root[data-theme="light"] .quick-icon,
+:root[data-theme="light"] .more-card-icon,
+:root[data-theme="light"] .settings-icon{
+  color:var(--text-soft);
+}
+:root[data-theme="light"] .teal-icon{color:var(--teal-strong)}
+:root[data-theme="light"] .amber-icon{color:var(--amber)}
+:root[data-theme="light"] .blue-icon{color:var(--blue)}
+:root[data-theme="light"] .score-risk > strong{color:#9b6a1b}
+:root[data-theme="light"] .auth-card{box-shadow:0 20px 50px rgba(34,57,70,.12)}
+:root[data-theme="light"] .history-card,
+:root[data-theme="light"] .latest-scan-card,
+:root[data-theme="light"] .metric-card,
+:root[data-theme="light"] .small-metric,
+:root[data-theme="light"] .change-card{
+  background:#fff;
+}
+:root[data-theme="light"] .bottom-nav{
+  background:rgba(255,255,255,.95);
+}
+:root[data-theme="light"] .topbar{
+  background:rgba(238,243,245,.95);
+}
