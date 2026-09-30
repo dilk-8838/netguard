@@ -44,9 +44,14 @@ def get_ai_providers(current_user: User = Depends(get_current_user)):
         "local_llama": {
             "configured": bool(settings.ollama_base_url.strip()),
             "available": local_available,
+            "client_fallback": True,
             "model": settings.ollama_model,
             "endpoint": settings.ollama_base_url,
-            "detail": local_error,
+            "detail": (
+                None
+                if local_available
+                else "Server-side Ollama is unavailable. NetGuard can fall back to an Ollama instance running on the analyst device."
+            ),
         },
         "none": {
             "configured": True,
