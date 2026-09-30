@@ -25,7 +25,7 @@ MAX_BULK_FILES = 500
 MAX_BULK_TOTAL_SIZE = 100 * 1024 * 1024  # 100 MB
 
 SAFE_FILENAME_PATTERN = re.compile(
-    r"^[A-Za-z0-9._-]+$"
+    r"^[A-Za-z0-9][A-Za-z0-9._()\- ]{0,254}$"
 )
 
 router = APIRouter(
