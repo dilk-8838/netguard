@@ -58,10 +58,13 @@ def parse_fortinet_config(config_text: str) -> dict:
                 parts = line.split()
                 if len(parts) >= 3:
                     current["ip_address"] = parts[2]
+                    result["evidence"][f"interface:{current['name']}:ip"] = line
             elif lower == "set status down":
                 current["enabled"] = False
+                result["evidence"][f"interface:{current['name']}:state"] = line
             elif lower == "set status up":
                 current["enabled"] = True
+                result["evidence"][f"interface:{current['name']}:state"] = line
             elif lower.startswith("set allowaccess "):
                 protocols = set(lower.split()[2:])
                 for key, protocol in (("ssh", "ssh"), ("telnet", "telnet")):
@@ -102,14 +105,19 @@ def parse_juniper_config(config_text: str) -> dict:
             current = interfaces.setdefault(name, {
                 "name": name,
                 "ip_address": None,
-                "enabled": True,
+                "enabled": None,
                 "cdp": None,
             })
-            if " disable" in lower:
+            if re.search(r"disable", lower):
                 current["enabled"] = False
+                result["evidence"][f"interface:{name}:state"] = line
+            elif re.search(r"enable", lower):
+                current["enabled"] = True
+                result["evidence"][f"interface:{name}:state"] = line
             ip_match = re.search(r"\bfamily\s+inet\s+address\s+([^\s/]+)", line, re.I)
             if ip_match:
                 current["ip_address"] = ip_match.group(1)
+                result["evidence"][f"interface:{name}:ip"] = line
 
         if re.match(r"^set\s+system\s+services\s+ssh\b", line, re.I):
             result["management"]["ssh"] = True
