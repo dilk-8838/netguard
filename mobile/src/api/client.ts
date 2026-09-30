@@ -274,6 +274,7 @@ export const api = {
   },
   deleteConfiguration: (id: string) => requestJson<void>(`/api/configurations/${encode(id)}`, { method: 'DELETE' }),
 
+  getAiProviders: () => requestJson<unknown>('/api/ai/providers'),
   getDashboard: async () => normalizeDashboard(await requestJson<BackendDashboardResponse>('/api/scans/dashboard')),
   getScans: async () => asArray(await requestJson<unknown>('/api/scans'), 'scans').map((scan) => normalizeScan(scan as BackendScanRecord)),
   getScan: async (scanId: string) => normalizeScan(await requestJson<BackendScanRecord>(`/api/scans/${encode(scanId)}`)),
