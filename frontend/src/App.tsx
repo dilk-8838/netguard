@@ -409,6 +409,15 @@ function UploadPage(){
     finally{setPhase('idle')}
   }
 
+  async function resumeBatch(){
+    if(!batch)return;
+    setErr('');
+    try{
+      await api.scanBatches.resume(batch.batch_id);
+      setBatch(await api.scanBatches.get(batch.batch_id));
+    }catch(e){setErr(errorMessage(e))}
+  }
+
   async function scan(){
     if(!result)return;
     setPhase('scanning');
@@ -446,6 +455,7 @@ function UploadPage(){
       <div><b>Enterprise batch #{batch.batch_id} · {batch.status}</b><small>{batch.completed_items||0} completed · {batch.failed_items||0} failed · {batch.total_items} total</small></div>
       <div className="toolbar">
         <button className="secondary" onClick={()=>nav('/history')}>Open history</button>
+        {activeBatch&&<button className="secondary" onClick={()=>void resumeBatch()}><RefreshCw size={14}/>Resume processing</button>}
         {!activeBatch&&<button className="secondary" onClick={resetWorkspace}>Start new workspace</button>}
       </div>
     </div>}
