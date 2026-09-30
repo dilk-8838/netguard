@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'rea
 import { Check, ChevronRight, FileText, LoaderCircle, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
-import type { ConfigurationRecord, ScanRecord } from '../../api/types';
+import type { ConfigurationRecord, ScanBatchRecord, ScanRecord } from '../../api/types';
 import { displayValue, EmptyState, ErrorState, formatScore, formatTimestamp, LoadingState, PageHeader, Panel, SuccessNotice, withMinDelay } from '../../components/ui';
 
 const AI_MODES = ['NVIDIA NIM', 'Local Llama', 'None'] as const;
@@ -29,6 +29,9 @@ export function ScanPage() {
   const [scanning, setScanning] = useState(false);
   const [completed, setCompleted] = useState<ScanRecord | null>(null);
   const [counts, setCounts] = useState<{ High: number; Medium: number; Low: number } | null>(null);
+  const [bulkFiles, setBulkFiles] = useState<File[]>([]);
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkBatch, setBulkBatch] = useState<ScanBatchRecord | null>(null);
 
   const loadConfigs = useCallback(async () => {
     setLoadingConfigs(true); setConfigError(null);
@@ -63,6 +66,60 @@ export function ScanPage() {
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'The configuration could not be uploaded.');
     } finally { setUploading(false); }
+  }
+
+  function handleBulkFiles(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    setActionError(null);
+    setBulkBatch(null);
+
+    if (!files.length) return;
+    if (files.length > 500) { setActionError('A batch can contain at most 500 configuration files.'); return; }
+
+    const invalid = files.find((file) => !allowedExtensions.includes(file.name.slice(file.name.lastIndexOf('.')).toLowerCase()));
+    if (invalid) { setActionError(invalid.name + ': choose only .txt, .cfg or .conf files.'); return; }
+
+    const oversized = files.find((file) => file.size > maxBytes);
+    if (oversized) { setActionError(oversized.name + ': file exceeds the 5 MB per-file limit.'); return; }
+
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+    if (totalBytes > 100 * 1024 * 1024) { setActionError('The selected batch exceeds the 100 MB total limit.'); return; }
+
+    setBulkFiles(files);
+    setMessage(files.length + ' configuration files ready for encrypted bulk upload.');
+  }
+
+  async function startBulkScan() {
+    if (!bulkFiles.length) return;
+    setBulkRunning(true);
+    setActionError(null);
+    setBulkBatch(null);
+
+    try {
+      const uploaded = await api.bulkUploadConfigurations(bulkFiles);
+      const ids = uploaded.configurations
+        .map((item) => configId(item))
+        .filter((value): value is string => Boolean(value));
+
+      if (!ids.length) throw new Error('Bulk upload returned no usable configuration IDs.');
+
+      let current = await api.createScanBatch(ids, mode);
+      setBulkBatch(current);
+
+      while (current.status === 'Queued' || current.status === 'Running') {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        current = await api.getScanBatch(current.batch_id);
+        setBulkBatch(current);
+      }
+
+      setMessage('Bulk scan finished with status: ' + current.status + '.');
+      await loadConfigs();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'The bulk scan could not be completed.');
+    } finally {
+      setBulkRunning(false);
+    }
   }
 
   async function removeConfiguration(item: ConfigurationRecord) {
@@ -131,6 +188,24 @@ export function ScanPage() {
     </Panel>
 
     <Panel className="scan-step-panel">
+      <div className="step-heading"><span className="step-index">BULK</span><div><p className="eyebrow">ENTERPRISE MODE</p><h2>Batch audit</h2></div></div>
+      <p className="muted-copy">Upload and queue up to 500 encrypted configuration files in one batch. Processing continues on the backend after the request returns.</p>
+      <label className="upload-dropzone">
+        <input type="file" multiple accept=".txt,.cfg,.conf,text/plain" onChange={handleBulkFiles} disabled={bulkRunning} />
+        <span className="upload-icon"><UploadCloud size={23} /></span>
+        <strong>{bulkFiles.length ? bulkFiles.length + ' files selected' : 'Choose multiple configuration files'}</strong>
+        <small>Maximum 500 files <span>·</span> 5 MB each <span>·</span> 100 MB total</small>
+      </label>
+      {bulkFiles.length > 0 && <button type="button" className="button button-primary button-wide start-button" disabled={bulkRunning} onClick={() => void startBulkScan()}>
+        {bulkRunning ? <><LoaderCircle size={18} className="spin" /> Processing batch…</> : <><ShieldCheck size={18} /> Start {bulkFiles.length}-configuration batch</>}
+      </button>}
+      {bulkBatch && <div className="scan-processing-note" role="status">
+        <strong>Batch {bulkBatch.status}</strong>
+        <small>{bulkBatch.completed_items || 0} completed · {bulkBatch.failed_items || 0} failed · {bulkBatch.total_items} total</small>
+      </div>}
+    </Panel>
+
+    <Panel className="scan-step-panel">
       <div className="step-heading"><span className="step-index">02</span><div><p className="eyebrow">STEP 2</p><h2>Choose AI provider</h2></div></div>
       <div className="ai-mode-list">
         {AI_MODES.map((option) => <button type="button" key={option} className={`ai-mode-card${mode === option ? ' selected' : ''}`} onClick={() => setMode(option)}>
@@ -160,7 +235,7 @@ export function ScanPage() {
       <div className="complete-badge"><Check size={19} /></div><p className="eyebrow">SCAN COMPLETE</p>
       <h2>Scan #{displayValue(completed.scan_number)}</h2>
       <p className="muted-copy">{displayValue(completed.device_name, 'Device name unavailable')} <span>·</span> {displayValue(completed.vendor, 'Vendor unavailable')} <span>·</span> {formatTimestamp(completed.completed_at)}</p>
-      <div className="scan-result-scores"><div><small>RISK SCORE</small><strong>{formatScore(completed.risk_score)}</strong></div><div><small>COMPLIANCE</small><strong>{formatScore(completed.compliance_score)}</strong></div></div>
+      <div className="scan-result-scores"><div><small>SECURITY SCORE</small><strong>{formatScore(completed.risk_score)}</strong></div><div><small>COMPLIANCE</small><strong>{formatScore(completed.compliance_score)}</strong></div></div>
       {counts && <div className="scan-severity-summary"><span><b>{counts.High}</b> High</span><span><b>{counts.Medium}</b> Medium</span><span><b>{counts.Low}</b> Low</span></div>}
       <div className="scan-result-actions">
         {completed.scan_id ? <><Link className="button button-primary" to={`/findings?scanId=${encodeURIComponent(completed.scan_id)}`}>View Findings</Link><Link className="button button-secondary" to={`/reports/${encodeURIComponent(completed.scan_id)}`}>View Report</Link></> : <p className="inline-error">The scan response did not include the documented scan_id needed to open its details.</p>}
