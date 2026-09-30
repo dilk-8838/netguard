@@ -148,10 +148,10 @@ function normalizeScan(value: unknown): ScanRecord {
   const record = asRecord(value, 'scan');
   const scanId = requiredId(record.scan_id, 'scan_id');
   let configuration: ScanRecord['configuration'];
-  let configurationId: string | undefined;
-  let vendor: string | undefined;
-  let deviceName: string | null | undefined;
-  let deviceRole: string | null | undefined;
+  let configurationId = canonicalId(record.configuration_id);
+  let vendor = typeof record.vendor === 'string' ? record.vendor : undefined;
+  let deviceName = typeof record.device_name === 'string' || record.device_name === null ? record.device_name : undefined;
+  let deviceRole = typeof record.device_role === 'string' || record.device_role === null ? record.device_role : undefined;
 
   if (Object.hasOwn(record, 'configuration')) {
     if (record.configuration === null) {

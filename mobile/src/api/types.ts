@@ -102,6 +102,8 @@ export interface BackendDashboardLatestScan {
   medium_findings: number;
   low_findings: number;
   completed_at: string;
+  vendor?: string | null;
+  device_name?: string | null;
 }
 
 export interface BackendDashboardResponse {
