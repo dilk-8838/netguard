@@ -348,6 +348,7 @@ export const api = {
     const record = asRecord(payload, 'scan batch');
     return { ...record, batch_id: requiredId(record.batch_id, 'batch_id') } as ScanBatchRecord;
   },
+  resumeScanBatch: (batchId: string) => requestJson<unknown>(`/api/scan-batches/${encode(batchId)}/resume`, { method: 'POST' }),
   getScanBatchReportPdf: async (batchId: string) => {
     const response = await fetch(`${API_BASE_URL}/api/scan-batches/${encode(batchId)}/report.pdf`, {
       credentials: 'include',
