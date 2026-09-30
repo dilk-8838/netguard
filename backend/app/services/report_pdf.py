@@ -149,3 +149,87 @@ def build_scan_report_pdf(report: dict) -> bytes:
 
     doc.build(story, onFirstPage=_header_footer, onLaterPages=_header_footer)
     return buffer.getvalue()
+
+
+def build_batch_report_pdf(batch_report: dict) -> bytes:
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=30,
+        leftMargin=30,
+        topMargin=40,
+        bottomMargin=32,
+        title="NetGuard Enterprise Batch Audit Report",
+        author="NetGuard / $entinels",
+    )
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="BatchSmall", parent=styles["BodyText"], fontSize=7.5, leading=9))
+    story = []
+
+    batch = batch_report["batch"]
+    devices = batch_report.get("devices") or []
+
+    story.append(Paragraph("NetGuard Enterprise Batch Audit Report", styles["Title"]))
+    story.append(Paragraph(
+        "Deterministic audit summary for an uploaded multi-device batch.",
+        styles["BodyText"],
+    ))
+    story.append(Spacer(1, 12))
+
+    meta = [
+        ["Batch ID", str(batch.get("batch_id"))],
+        ["Status", str(batch.get("status"))],
+        ["AI Mode", str(batch.get("ai_mode"))],
+        ["Total Devices", str(batch.get("total_items"))],
+        ["Completed", str(batch.get("completed_items"))],
+        ["Failed", str(batch.get("failed_items"))],
+        ["Created", str(batch.get("created_at") or "Unavailable")],
+        ["Completed At", str(batch.get("completed_at") or "Unavailable")],
+    ]
+    mt = Table(meta, colWidths=[110, 390])
+    mt.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (0,-1), colors.HexColor("#eef2f4")),
+        ("GRID", (0,0), (-1,-1), 0.4, colors.HexColor("#c8d0d5")),
+        ("FONTNAME", (0,0), (0,-1), "Helvetica-Bold"),
+        ("FONTSIZE", (0,0), (-1,-1), 8.5),
+        ("VALIGN", (0,0), (-1,-1), "TOP"),
+        ("TOPPADDING", (0,0), (-1,-1), 5),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 5),
+    ]))
+    story.append(mt)
+    story.append(Spacer(1, 14))
+
+    story.append(Paragraph("Device Results", styles["Heading2"]))
+    rows = [["#", "Device", "Vendor", "Status", "Security", "Compliance", "Findings"]]
+    for index, device in enumerate(devices, start=1):
+        rows.append([
+            str(index),
+            str(device.get("device_name") or device.get("filename") or "Unavailable"),
+            str(device.get("vendor") or "Unknown"),
+            str(device.get("status") or "Unknown"),
+            str(device.get("security_score") if device.get("security_score") is not None else "—"),
+            str(device.get("compliance_score") if device.get("compliance_score") is not None else "—"),
+            str(device.get("total_findings") if device.get("total_findings") is not None else "—"),
+        ])
+
+    table = Table(rows, colWidths=[24, 125, 70, 60, 55, 60, 50], repeatRows=1)
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#dfe7ec")),
+        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+        ("GRID", (0,0), (-1,-1), 0.3, colors.HexColor("#c8d0d5")),
+        ("FONTSIZE", (0,0), (-1,-1), 7.2),
+        ("VALIGN", (0,0), (-1,-1), "TOP"),
+        ("TOPPADDING", (0,0), (-1,-1), 4),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 4),
+    ]))
+    story.append(table)
+    story.append(Spacer(1, 12))
+    story.append(Paragraph(
+        "Scope note: each device result is produced by NetGuard's deterministic rule engine. "
+        "This report summarizes the current implemented controls and is not external certification.",
+        styles["BatchSmall"],
+    ))
+
+    doc.build(story, onFirstPage=_header_footer, onLaterPages=_header_footer)
+    return buffer.getvalue()
