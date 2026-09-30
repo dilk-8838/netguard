@@ -281,6 +281,60 @@ def get_scan_batch(
         .all()
     )
 
+    enriched_items = []
+    for item in items:
+        configuration = (
+            db.query(Configuration)
+            .filter(
+                Configuration.id == item.configuration_id,
+                Configuration.user_id == current_user.id,
+            )
+            .first()
+        )
+
+        scan = None
+        scan_configuration = None
+        if item.scan_id:
+            scan = (
+                db.query(Scan)
+                .filter(
+                    Scan.id == item.scan_id,
+                    Scan.user_id == current_user.id,
+                )
+                .first()
+            )
+            scan_configuration = (
+                db.query(ScanConfiguration)
+                .filter(ScanConfiguration.scan_id == item.scan_id)
+                .first()
+            )
+
+        enriched_items.append({
+            "configuration_id": item.configuration_id,
+            "scan_id": item.scan_id,
+            "status": item.status,
+            "error_message": item.error_message,
+            "filename": configuration.filename if configuration else None,
+            "vendor": (
+                scan_configuration.vendor
+                if scan_configuration and scan_configuration.vendor
+                else configuration.detected_vendor if configuration else None
+            ),
+            "device_name": scan_configuration.device_name if scan_configuration else None,
+            "security_score": scan.risk_score if scan else None,
+            "compliance_score": scan.compliance_score if scan else None,
+            "total_findings": scan.total_findings if scan else None,
+            "high_findings": scan.high_findings if scan else None,
+            "medium_findings": scan.medium_findings if scan else None,
+            "low_findings": scan.low_findings if scan else None,
+        })
+
+    completed_scores = [
+        item["security_score"]
+        for item in enriched_items
+        if item["security_score"] is not None
+    ]
+
     return {
         "batch_id": batch.id,
         "status": batch.status,
@@ -291,15 +345,12 @@ def get_scan_batch(
         "created_at": batch.created_at,
         "started_at": batch.started_at,
         "completed_at": batch.completed_at,
-        "items": [
-            {
-                "configuration_id": item.configuration_id,
-                "scan_id": item.scan_id,
-                "status": item.status,
-                "error_message": item.error_message,
-            }
-            for item in items
-        ],
+        "average_security_score": (
+            round(sum(completed_scores) / len(completed_scores), 1)
+            if completed_scores
+            else None
+        ),
+        "items": enriched_items,
     }
 
 
