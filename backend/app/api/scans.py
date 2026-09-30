@@ -293,7 +293,8 @@ def get_scan_findings(
         ]
     }
 
-# GET DASHBOARD SU@router.get("/dashboard")
+# GET DASHBOARD SUMMARY
+@router.get("/dashboard")
 def get_dashboard_summary(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
