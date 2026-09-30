@@ -40,9 +40,14 @@ class Configuration(Base):
         nullable=False
     )
 
-    # Persist configuration text in the database so scans remain available
-    # across ephemeral application filesystem restarts/deployments.
+    # Legacy plaintext storage retained only for backward compatibility.
+    # New uploads are stored encrypted in config_ciphertext.
     config_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    config_ciphertext: Mapped[str | None] = mapped_column(
         Text,
         nullable=True
     )
