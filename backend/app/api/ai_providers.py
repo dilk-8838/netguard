@@ -15,7 +15,15 @@ def get_ai_providers(current_user: User = Depends(get_current_user)):
     local_error = None
 
     try:
-        client = ollama.Client(host=settings.ollama_base_url)
+        headers = {}
+        if settings.ollama_api_key:
+            headers["Authorization"] = f"Bearer {settings.ollama_api_key}"
+
+        client = ollama.Client(
+            host=settings.ollama_base_url,
+            headers=headers or None,
+            timeout=5.0,
+        )
         models = client.list()
         names = {
             getattr(model, "model", None)
@@ -30,6 +38,7 @@ def get_ai_providers(current_user: User = Depends(get_current_user)):
     return {
         "nvidia_nim": {
             "configured": bool(settings.nvidia_api_key.strip()),
+            "available": bool(settings.nvidia_api_key.strip()),
             "model": "nvidia/nemotron-3-super-120b-a12b",
         },
         "local_llama": {
@@ -38,5 +47,11 @@ def get_ai_providers(current_user: User = Depends(get_current_user)):
             "model": settings.ollama_model,
             "endpoint": settings.ollama_base_url,
             "detail": local_error,
+        },
+        "none": {
+            "configured": True,
+            "available": True,
+            "model": None,
+            "detail": "Deterministic findings only; no AI explanation is generated.",
         },
     }
