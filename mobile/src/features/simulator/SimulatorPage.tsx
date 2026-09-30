@@ -90,7 +90,7 @@ export function SimulatorPage() {
     {running && <LoadingState label="Comparing the baseline and simulated configuration…" />}
     {result && <>
       <section className="content-section"><div className="section-title"><h2>Simulation outcome</h2><span className="deterministic-label"><FileCode2 size={13} /> DETERMINISTIC</span></div>
-        <Panel className="score-transition-card"><ScoreTransition label="RISK SCORE" before={scoreAt(result.baseline, 'risk_score')} after={scoreAt(result.simulated, 'risk_score')} /><ArrowRight size={17} /><ScoreTransition label="COMPLIANCE" before={scoreAt(result.baseline, 'compliance_score')} after={scoreAt(result.simulated, 'compliance_score')} /></Panel>
+        <Panel className="score-transition-card"><ScoreTransition label="SECURITY SCORE" before={scoreAt(result.baseline, 'risk_score')} after={scoreAt(result.simulated, 'risk_score')} /><ArrowRight size={17} /><ScoreTransition label="COMPLIANCE" before={scoreAt(result.baseline, 'compliance_score')} after={scoreAt(result.simulated, 'compliance_score')} /></Panel>
         {result.score_changes && <p className="field-hint">Score changes: {displayValue(JSON.stringify(result.score_changes))}</p>}
         <div className="metric-grid"><FindingCount label="Resolved findings" items={findings?.resolved ?? []} tone="good" /><FindingCount label="New findings" items={findings?.new ?? []} tone="bad" /><FindingCount label="Unchanged findings" items={findings?.unchanged ?? []} tone="neutral" /></div>
       </section>
