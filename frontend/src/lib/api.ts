@@ -63,6 +63,14 @@ export interface PolicyEvaluation {
 }
 export interface Simulation { configuration_id:number; vendor:string; vendor_confidence:number; baseline:Record<string,number>; simulated:Record<string,number>; score_changes:Record<string,number>; findings:{resolved:MiniFinding[];new:MiniFinding[];unchanged:MiniFinding[]}; configuration_diff:{changed:boolean;added_lines:string[];removed_lines:string[];unified_diff:string[]}; simulated_findings:Finding[] }
 export interface MiniFinding {rule_id:string;title:string;severity:string}
+export interface UploadConfigurationResponse extends Configuration {
+  message:string;
+  configuration_id:number;
+  bundle_detected?:boolean;
+  bundle_size?:number;
+  configuration_ids?:number[];
+  configurations?:Array<Configuration & {configuration_id:number}>;
+}
 export interface BulkUploadResponse { uploaded:number; total_bytes:number; configurations:(Configuration & {configuration_id:number})[] }
 export interface ScanBatchItem { configuration_id:number; scan_id?:number|null; status:string; error_message?:string|null }
 export interface ScanBatch { batch_id:number; status:string; ai_mode:AIMode; total_items:number; completed_items?:number; failed_items?:number; created_at?:string; started_at?:string; completed_at?:string; items?:ScanBatchItem[] }
@@ -103,7 +111,7 @@ export const api={
  configurations:{
   list:()=>request<Configuration[]>('/api/configurations'),
   get:(id:number)=>request<Configuration>(`/api/configurations/${id}`),
-  upload:(file:File)=>{const body=new FormData();body.append('file',file);return request<Configuration & {message:string}>('/api/configurations/upload',{method:'POST',body})},
+  upload:(file:File)=>{const body=new FormData();body.append('file',file);return request<UploadConfigurationResponse>('/api/configurations/upload',{method:'POST',body})},
   bulkUpload:(files:File[])=>{const body=new FormData();files.forEach(file=>body.append('files',file));return request<BulkUploadResponse>('/api/configurations/bulk-upload',{method:'POST',body})},
   remove:(id:number)=>request(`/api/configurations/${id}`,{method:'DELETE'})
  },
@@ -129,7 +137,12 @@ export const api={
   {
     method:'POST'
   }
-),get:(id:number)=>request<Scan>(`/api/scans/${id}`),findings:(id:number)=>request<{scan_id:number;total_findings:number;findings:Finding[]}>(`/api/scans/${id}/findings`),report:(id:number)=>request<Report>(`/api/scans/${id}/report`),ai:(id:number)=>request<AIResult>(`/api/scans/${id}/ai`),findingAI:(scan:number,finding:number)=>
+),get:(id:number)=>request<Scan>(`/api/scans/${id}`),findings:(id:number)=>request<{scan_id:number;total_findings:number;findings:Finding[]}>(`/api/scans/${id}/findings`),report:(id:number)=>request<Report>(`/api/scans/${id}/report`),
+reportPdf:async(id:number)=>{
+ const res=await fetch(`${BASE}/api/scans/${id}/report.pdf`,{credentials:'include',cache:'no-store'});
+ if(!res.ok) throw new Error('Unable to generate PDF report.');
+ return res.blob();
+},ai:(id:number)=>request<AIResult>(`/api/scans/${id}/ai`),findingAI:(scan:number,finding:number)=>
   request<FindingAIResult>(
     `/api/scans/${scan}/findings/${finding}/ai`
   ),updateFinding:(scan:number,finding:number,status:FindingStatus)=>request(`/api/scans/${scan}/findings/${finding}?status=${encodeURIComponent(status)}`,{method:'PATCH'})},
