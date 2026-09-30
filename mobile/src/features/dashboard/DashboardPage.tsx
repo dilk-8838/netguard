@@ -60,10 +60,25 @@ export function DashboardPage() {
         {latest ? <Link className="latest-scan-card" to={latest.scan_id ? `/scans/${encodeURIComponent(latest.scan_id)}` : '/history'}>
           <div className="latest-card-top"><span className="scan-number">SCAN #{displayValue(latest.scan_number)}</span><span className="vendor-chip">{displayValue(latest.vendor, 'Vendor unavailable')}</span></div>
           <h3>{displayValue(latest.device_name, 'Device name unavailable')}</h3>
-          <div className="latest-metrics"><span>Risk <strong>{formatScore(latest.risk_score)}</strong></span><span>Compliance <strong>{formatScore(latest.compliance_score)}</strong></span><span>Findings <strong>{displayValue(latest.total_findings)}</strong></span></div>
+          <div className="latest-metrics"><span>Security <strong>{formatScore(latest.risk_score)}</strong></span><span>Compliance <strong>{formatScore(latest.compliance_score)}</strong></span><span>Findings <strong>{displayValue(latest.total_findings)}</strong></span></div>
           <div className="latest-time"><Clock3 size={14} /> {formatTimestamp(latest.completed_at)} <ArrowRight size={15} /></div>
         </Link> : <div className="empty-inline"><span>No completed scan is available yet.</span><Link to="/scan">Start a scan <ArrowRight size={14} /></Link></div>}
       </section>
+      {data.enterprise && <section className="content-section">
+        <SectionTitle trailing={<Link className="text-link" to="/history">Batch history <ArrowRight size={14} /></Link>}>Enterprise audits</SectionTitle>
+        <div className="metric-grid">
+          <MetricCard label="BATCHES" value={displayValue(data.enterprise.total_batches)} tone="teal" />
+          <MetricCard label="ACTIVE" value={displayValue(data.enterprise.active_batches)} />
+          <MetricCard label="DEVICES QUEUED" value={displayValue(data.enterprise.total_devices_queued)} />
+        </div>
+        {data.enterprise.latest_batch && <Panel className="latest-scan-card">
+          <div className="latest-card-top"><span className="scan-number">BATCH #{data.enterprise.latest_batch.batch_id}</span><span className="vendor-chip">{data.enterprise.latest_batch.status}</span></div>
+          <h3>{data.enterprise.latest_batch.total_items} device configurations</h3>
+          <div className="latest-metrics"><span>Completed <strong>{data.enterprise.latest_batch.completed_items || 0}</strong></span><span>Failed <strong>{data.enterprise.latest_batch.failed_items || 0}</strong></span><span>AI <strong>{data.enterprise.latest_batch.ai_mode}</strong></span></div>
+          <div className="latest-time"><Clock3 size={14} /> {formatTimestamp(data.enterprise.latest_batch.completed_at || data.enterprise.latest_batch.created_at)} <ArrowRight size={15} /></div>
+        </Panel>}
+      </section>}
+
       <section className="content-section">
         <SectionTitle>Quick actions</SectionTitle>
         <div className="quick-action-grid">
