@@ -1,6 +1,9 @@
 import ollama
 from fastapi import HTTPException
 
+from app.core.config import settings
+from app.services.ai_validation import validate_ai_explanation
+
 SYSTEM_PROMPT = """
 You are NetGuard AI, a network security compliance explanation assistant.
 
@@ -145,8 +148,9 @@ VERIFICATION:
 """
 
     try:
-        response = ollama.chat(
-            model="llama3.2:3b",
+        client = ollama.Client(host=settings.ollama_base_url)
+        response = client.chat(
+            model=settings.ollama_model,
             messages=[
                 {
                     "role": "system",
@@ -176,11 +180,7 @@ VERIFICATION:
         ""
     )
 
-    if not ai_content:
-        raise HTTPException(
-            status_code=503,
-            detail="Local AI service returned an empty response."
-        )
+    ai_content = validate_ai_explanation(ai_content)
 
     return {
         "title": title,
