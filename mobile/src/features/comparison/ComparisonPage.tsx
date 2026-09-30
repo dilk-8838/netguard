@@ -81,11 +81,11 @@ export function ComparisonPage() {
   const newCards = findingsForKeys(diff.newItems, currentFindings);
   const resolvedCards = findingsForKeys(diff.resolvedItems, previousFindings);
   const persistentCards = findingsForKeys(diff.persistentItems, currentFindings);
-  const previousRisk = numericScore(previous?.risk_score);
-  const currentRisk = numericScore(current?.risk_score);
+  const previousSecurity = numericScore(previous?.risk_score);
+  const currentSecurity = numericScore(current?.risk_score);
   const previousCompliance = numericScore(previous?.compliance_score);
   const currentCompliance = numericScore(current?.compliance_score);
-  const riskChange = previousRisk !== null && currentRisk !== null ? currentRisk - previousRisk : null;
+  const securityChange = previousSecurity !== null && currentSecurity !== null ? currentSecurity - previousSecurity : null;
   const complianceChange = previousCompliance !== null && currentCompliance !== null ? currentCompliance - previousCompliance : null;
 
   return <div className="page-stack">
@@ -102,7 +102,7 @@ export function ComparisonPage() {
     {!loading && !error && !comparisonLoading && canCompare && previous && current && <>
       <div className="scan-context-line"><span>SCAN #{displayValue(previous.scan_number)} <small>PREVIOUS</small></span><span>→</span><span>SCAN #{displayValue(current.scan_number)} <small>CURRENT</small></span></div>
       <div className="metric-grid comparison-metrics">
-        <Panel className="change-card"><span className="metric-label">RISK CHANGE</span><strong>{riskChange === null ? '—' : `${riskChange > 0 ? '+' : ''}${riskChange}`}</strong><small>{riskChange === null ? 'Score unavailable' : riskChange < 0 ? 'Lower risk' : riskChange > 0 ? 'Higher risk' : 'No change'}</small></Panel>
+        <Panel className="change-card"><span className="metric-label">SECURITY SCORE CHANGE</span><strong>{securityChange === null ? '—' : `${securityChange > 0 ? '+' : ''}${securityChange}`}</strong><small>{securityChange === null ? 'Score unavailable' : securityChange < 0 ? 'Lower security score' : securityChange > 0 ? 'Higher security score' : 'No change'}</small></Panel>
         <Panel className="change-card"><span className="metric-label">COMPLIANCE CHANGE</span><strong>{complianceChange === null ? '—' : `${complianceChange > 0 ? '+' : ''}${complianceChange}`}</strong><small>{complianceChange === null ? 'Score unavailable' : 'Percentage points'}</small></Panel>
         <Panel className="change-card"><span className="metric-label">NEW FINDINGS</span><strong>{diff.newItems.length}</strong><small>Deterministic delta</small></Panel>
         <Panel className="change-card"><span className="metric-label">RESOLVED FINDINGS</span><strong>{diff.resolvedItems.length}</strong><small>Deterministic delta</small></Panel>
