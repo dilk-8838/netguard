@@ -63,6 +63,9 @@ export interface PolicyEvaluation {
 }
 export interface Simulation { configuration_id:number; vendor:string; vendor_confidence:number; baseline:Record<string,number>; simulated:Record<string,number>; score_changes:Record<string,number>; findings:{resolved:MiniFinding[];new:MiniFinding[];unchanged:MiniFinding[]}; configuration_diff:{changed:boolean;added_lines:string[];removed_lines:string[];unified_diff:string[]}; simulated_findings:Finding[] }
 export interface MiniFinding {rule_id:string;title:string;severity:string}
+export interface BulkUploadResponse { uploaded:number; total_bytes:number; configurations:(Configuration & {configuration_id:number})[] }
+export interface ScanBatchItem { configuration_id:number; scan_id?:number|null; status:string; error_message?:string|null }
+export interface ScanBatch { batch_id:number; status:string; ai_mode:AIMode; total_items:number; completed_items?:number; failed_items?:number; created_at?:string; started_at?:string; completed_at?:string; items?:ScanBatchItem[] }
 const BASE=import.meta.env.VITE_API_BASE_URL||'http://127.0.0.1:8000';
 async function request<T>(path:string, init:RequestInit={}):Promise<T>{
  const res=await fetch(`${BASE}${path}`,{...init,credentials:'include',headers:{...(init.body instanceof FormData?{}:{'Content-Type':'application/json'}),...(init.headers||{})}});
@@ -97,7 +100,17 @@ export const api={
     method:'POST',
     body:JSON.stringify(body)
   }),logout:()=>request('/api/auth/logout',{method:'POST'}),logoutAll:()=>request('/api/auth/logout-all',{method:'POST'})},
- configurations:{list:()=>request<Configuration[]>('/api/configurations'),get:(id:number)=>request<Configuration>(`/api/configurations/${id}`),upload:(file:File)=>{const body=new FormData();body.append('file',file);return request<Configuration & {message:string}>('/api/configurations/upload',{method:'POST',body})},remove:(id:number)=>request(`/api/configurations/${id}`,{method:'DELETE'})},
+ configurations:{
+  list:()=>request<Configuration[]>('/api/configurations'),
+  get:(id:number)=>request<Configuration>(`/api/configurations/${id}`),
+  upload:(file:File)=>{const body=new FormData();body.append('file',file);return request<Configuration & {message:string}>('/api/configurations/upload',{method:'POST',body})},
+  bulkUpload:(files:File[])=>{const body=new FormData();files.forEach(file=>body.append('files',file));return request<BulkUploadResponse>('/api/configurations/bulk-upload',{method:'POST',body})},
+  remove:(id:number)=>request(`/api/configurations/${id}`,{method:'DELETE'})
+ },
+ scanBatches:{
+  create:(configuration_ids:number[],ai_mode:AIMode)=>request<ScanBatch>('/api/scan-batches',{method:'POST',body:JSON.stringify({configuration_ids,ai_mode})}),
+  get:(id:number)=>request<ScanBatch>(`/api/scan-batches/${id}`)
+ },
  scans:{list:()=>request<Scan[]>('/api/scans'),evaluatePolicy:(
   scan:number,
   body:{
