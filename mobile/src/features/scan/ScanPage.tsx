@@ -89,7 +89,7 @@ export function ScanPage() {
       } catch {}
     };
     void poll();
-    const timer = window.setInterval(() => void poll(), 1500);
+    const timer = window.setInterval(() => void poll(), 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [bulkBatch?.batch_id, bulkBatch?.status]);
 
