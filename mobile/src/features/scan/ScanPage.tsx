@@ -14,26 +14,37 @@ function configId(item: ConfigurationRecord): string | null {
   return typeof item.configuration_id === 'string' && item.configuration_id ? item.configuration_id : null;
 }
 
+const WORKSPACE_KEY = 'netguard.mobile.scan.workspace.v3';
+function readWorkspace(): any {
+  try {
+    const raw = sessionStorage.getItem(WORKSPACE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function ScanPage() {
+  const restored = readWorkspace();
   const [configs, setConfigs] = useState<ConfigurationRecord[]>([]);
   const [loadingConfigs, setLoadingConfigs] = useState(true);
   const [configError, setConfigError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState('');
-  const [fileLabel, setFileLabel] = useState('');
+  const [selectedId, setSelectedId] = useState<string>(restored.selectedId || '');
+  const [fileLabel, setFileLabel] = useState<string>(restored.fileLabel || '');
   const [fileSize, setFileSize] = useState<number | null>(null);
-  const [detectedVendor, setDetectedVendor] = useState<string | null>(null);
-  const [mode, setMode] = useState<AiMode>('None');
+  const [detectedVendor, setDetectedVendor] = useState<string | null>(restored.detectedVendor || null);
+  const [mode, setMode] = useState<AiMode>(restored.mode || 'None');
   const [providerStatus, setProviderStatus] = useState<any>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [completed, setCompleted] = useState<ScanRecord | null>(null);
+  const [completed, setCompleted] = useState<ScanRecord | null>(restored.completed || null);
   const [counts, setCounts] = useState<{ High: number; Medium: number; Low: number } | null>(null);
   const [bulkFiles, setBulkFiles] = useState<File[]>([]);
   const [bulkRunning, setBulkRunning] = useState(false);
-  const [bulkBatch, setBulkBatch] = useState<ScanBatchRecord | null>(null);
-  const [bundleConfigIds, setBundleConfigIds] = useState<string[]>([]);
+  const [bulkBatch, setBulkBatch] = useState<ScanBatchRecord | null>(restored.bulkBatch || null);
+  const [bundleConfigIds, setBundleConfigIds] = useState<string[]>(Array.isArray(restored.bundleConfigIds) ? restored.bundleConfigIds : []);
 
   const loadConfigs = useCallback(async () => {
     setLoadingConfigs(true); setConfigError(null);
@@ -46,7 +57,41 @@ export function ScanPage() {
   useEffect(() => { void loadConfigs(); }, [loadConfigs]);
   useEffect(() => {
     api.getAiProviders().then(setProviderStatus).catch(() => setProviderStatus(null));
+    if (!restored.bulkBatch) {
+      api.listScanBatches().then((rows) => {
+        const active = rows.find((item) => item.status === 'Queued' || item.status === 'Running');
+        if (active) setBulkBatch(active);
+      }).catch(() => {});
+    }
   }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(WORKSPACE_KEY, JSON.stringify({
+        selectedId,
+        fileLabel,
+        detectedVendor,
+        mode,
+        completed,
+        bulkBatch,
+        bundleConfigIds,
+      }));
+    } catch {}
+  }, [selectedId, fileLabel, detectedVendor, mode, completed, bulkBatch, bundleConfigIds]);
+
+  useEffect(() => {
+    if (!bulkBatch || !['Queued', 'Running'].includes(bulkBatch.status)) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const current = await api.getScanBatch(bulkBatch.batch_id);
+        if (!cancelled) setBulkBatch(current);
+      } catch {}
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1500);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [bulkBatch?.batch_id, bulkBatch?.status]);
 
   const selected = useMemo(() => configs.find((item) => configId(item) === selectedId) ?? null, [configs, selectedId]);
 
@@ -127,16 +172,9 @@ export function ScanPage() {
 
       if (!ids.length) throw new Error('Bulk upload returned no usable configuration IDs.');
 
-      let current = await api.createScanBatch(ids, mode);
+      const current = await api.createScanBatch(ids, mode);
       setBulkBatch(current);
-
-      while (current.status === 'Queued' || current.status === 'Running') {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        current = await api.getScanBatch(current.batch_id);
-        setBulkBatch(current);
-      }
-
-      setMessage('Bulk scan finished with status: ' + current.status + '.');
+      setMessage('Bulk scan started. You can leave this page; progress will be restored when you return.');
       await loadConfigs();
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'The bulk scan could not be completed.');
@@ -162,16 +200,9 @@ export function ScanPage() {
     setScanning(true); setActionError(null); setCompleted(null); setCounts(null);
     try {
       if (bundleConfigIds.length > 1) {
-        let current = await api.createScanBatch(bundleConfigIds, mode);
+        const current = await api.createScanBatch(bundleConfigIds, mode);
         setBulkBatch(current);
-
-        while (current.status === 'Queued' || current.status === 'Running') {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          current = await api.getScanBatch(current.batch_id);
-          setBulkBatch(current);
-        }
-
-        setMessage('Bundle scan finished with status: ' + current.status + '.');
+        setMessage('Bundle scan started. You can leave this page; progress will be restored when you return.');
         await loadConfigs();
         return;
       }
@@ -194,6 +225,11 @@ export function ScanPage() {
 
   return <div className="page-stack">
     <PageHeader eyebrow="CONFIGURATION AUDIT" title="New scan" subtitle="Upload a config, choose an explanation provider, then run the deterministic audit." />
+    {bulkBatch && <Panel className="scan-processing-note">
+      <strong>Batch #{bulkBatch.batch_id} · {bulkBatch.status}</strong>
+      <small>{bulkBatch.completed_items || 0} completed · {bulkBatch.failed_items || 0} failed · {bulkBatch.total_items} total</small>
+      {['Queued','Running'].includes(bulkBatch.status) && <small>You can navigate anywhere in NetGuard. This progress is restored when you return.</small>}
+    </Panel>}
     <div className="step-rail"><span className="step-current"><b>01</b> CONFIGURATION</span><i /><span><b>02</b> AI PROVIDER</span><i /><span><b>03</b> RUN</span></div>
 
     <Panel className="scan-step-panel">
