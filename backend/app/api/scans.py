@@ -43,7 +43,7 @@ ALLOWED_AI_MODES = {
 
 AI_EXPLANATION_CACHE = {}
 
-AI_CACHE_VERSION = "v1"
+AI_CACHE_VERSION = "v2-cloudflare-llama"
 
 
 def build_ai_cache_fingerprint(
@@ -88,7 +88,11 @@ def create_scan(
         raise HTTPException(
             status_code=400,
             detail="Invalid AI mode. Use 'None', 'Llama 3.2', or 'NVIDIA NIM'."
-    )
+        )
+
+    if ai_mode in {"Local Llama", "Llama 3.2"}:
+        from app.services.cloudflare_llama_service import ensure_cloudflare_llama_available
+        ensure_cloudflare_llama_available()
     configuration = (
         db.query(Configuration)
         .filter(
@@ -782,77 +786,10 @@ def save_local_ai_result(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    scan = (
-        db.query(Scan)
-        .filter(
-            Scan.id == scan_id,
-            Scan.user_id == current_user.id,
-        )
-        .first()
+    raise HTTPException(
+        status_code=410,
+        detail="Analyst-local Ollama fallback has been retired. Llama 3.2 now uses Cloudflare Workers AI.",
     )
-    if not scan:
-        raise HTTPException(status_code=404, detail="Scan not found.")
-
-    if scan.ai_mode != "Local Llama":
-        raise HTTPException(
-            status_code=400,
-            detail="This scan is not configured for Local Llama."
-        )
-
-    finding = (
-        db.query(Finding)
-        .filter(
-            Finding.id == finding_id,
-            Finding.scan_id == scan.id,
-        )
-        .first()
-    )
-    if not finding:
-        raise HTTPException(status_code=404, detail="Finding not found.")
-
-    finding_data = {
-        "rule_id": finding.rule_id,
-        "title": finding.title,
-        "description": finding.description,
-        "severity": finding.severity,
-        "evidence": finding.evidence,
-        "remediation": finding.remediation,
-    }
-
-    from app.services.local_ai_service import format_local_ai_explanation
-
-    explanation = format_local_ai_explanation(
-        request.content,
-        finding_data,
-    )
-
-    cache_fingerprint = build_ai_cache_fingerprint(
-        finding_data,
-        "Local Llama",
-    )
-    finding.ai_analysis_cache = json.dumps(
-        explanation,
-        ensure_ascii=False,
-    )
-    finding.ai_cache_mode = "Local Llama"
-    finding.ai_cache_version = AI_CACHE_VERSION
-    finding.ai_cache_fingerprint = cache_fingerprint
-    finding.ai_cached_at = datetime.utcnow()
-    db.commit()
-
-    cache_key = (finding.id, cache_fingerprint)
-    AI_EXPLANATION_CACHE[cache_key] = explanation
-
-    return {
-        "scan_id": scan.id,
-        "scan_number": scan.user_scan_number,
-        "finding_id": finding.id,
-        "rule_id": finding.rule_id,
-        "ai_mode": "Local Llama",
-        "cached": False,
-        "cache_source": "client-local-ollama",
-        "analysis": explanation,
-    }
 
 
 # UPDATE FINDING STATUS
