@@ -19,24 +19,6 @@ export function MorePage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const { signOut } = useSession();
   const navigate = useNavigate();
-  async function testOllamaConnection() {
-    setOllamaTesting(true);
-    setOllamaStatus('');
-    try {
-      const result = await api.testLocalOllama(ollamaUrl);
-      if (result.ok) {
-        localStorage.setItem('netguard_ollama_url', ollamaUrl.trim() || 'http://127.0.0.1:11434');
-        setOllamaStatus('Connected · llama3.2:3b is installed and ready.');
-      } else {
-        setOllamaStatus('Ollama is reachable, but llama3.2:3b is not installed.');
-      }
-    } catch (cause) {
-      setOllamaStatus(cause instanceof Error ? cause.message : 'Local Llama connection test failed.');
-    } finally {
-      setOllamaTesting(false);
-    }
-  }
-
   return <div className="page-stack"><PageHeader eyebrow="WORKSPACE" title="More" subtitle="Tools and account controls." />
     <div className="more-grid">{moreLinks.map(({ to, title, subtitle, icon: Icon }) => <Link key={to} className="more-card" to={to}><span className="more-card-icon"><Icon size={19} /></span><span><strong>{title}</strong><small>{subtitle}</small></span><ArrowRight size={16} /></Link>)}</div>
     <Panel className="help-card"><button type="button" className="help-toggle" onClick={() => setHelpOpen((value) => !value)} aria-expanded={helpOpen}><span><BookOpen size={18} /><span><strong>Help &amp; Support</strong><small>Connection and workflow guidance</small></span></span>{helpOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}</button>{helpOpen && <div className="help-content"><p>NetGuard uses deterministic rules for detection; the AI endpoint explains findings returned by the backend.</p><p>If the API is unavailable, confirm the configured <code>VITE_API_BASE_URL</code> is reachable from this browser and that the backend permits credentialed requests from this app origin. NetGuard does not change router configurations automatically.</p><p>For support, contact your NetGuard project maintainer or network operations team through your approved channel.</p></div>}</Panel>
@@ -92,10 +74,9 @@ function readPrefs(): Preferences {
 
 export function SettingsPage() {
   const [prefs, setPrefs] = useState<Preferences>(readPrefs);
-  const [ollamaUrl, setOllamaUrl] = useState(() => localStorage.getItem('netguard_ollama_url') || 'http://127.0.0.1:11434');
-  const [ollamaSaved, setOllamaSaved] = useState(false);
-  const [ollamaTesting, setOllamaTesting] = useState(false);
-  const [ollamaStatus, setOllamaStatus] = useState('');
+  const [providerStatus, setProviderStatus] = useState<any>(null);
+  const [providerError, setProviderError] = useState<string>('');
+
   useEffect(() => {
     const setTheme = () => {
       const resolved = prefs.theme === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : prefs.theme;
@@ -109,14 +90,34 @@ export function SettingsPage() {
     sessionStorage.setItem(PREF_KEY, JSON.stringify(prefs));
     return () => media.removeEventListener('change', setTheme);
   }, [prefs]);
+
+  useEffect(() => {
+    api.getAiProviders().then(setProviderStatus).catch((cause) => {
+      setProviderError(cause instanceof Error ? cause.message : 'AI provider status could not be loaded.');
+    });
+  }, []);
+
   const { status } = useSession();
   function update<K extends keyof Preferences>(key: K, value: Preferences[K]) { setPrefs((current) => ({ ...current, [key]: value })); }
+  async function refreshAiStatus() {
+    setProviderError('');
+    try { setProviderStatus(await api.getAiProviders()); }
+    catch (cause) { setProviderError(cause instanceof Error ? cause.message : 'AI provider status could not be loaded.'); }
+  }
+
+  const llama = providerStatus?.llama_3_2;
 
   return <div className="page-stack"><PageHeader eyebrow="PREFERENCES" title="Settings" subtitle="Tune the interface for your work session." />
     <Panel className="settings-card"><div className="settings-section-heading"><Moon size={17} /><div><strong>Appearance</strong><small>Dark remains the primary NetGuard experience.</small></div></div><div className="segmented-control">{(['dark', 'light', 'system'] as const).map((theme) => <button type="button" key={theme} className={prefs.theme === theme ? 'selected' : ''} onClick={() => update('theme', theme)}>{theme[0].toUpperCase() + theme.slice(1)}</button>)}</div></Panel>
     <Panel className="settings-card"><div className="settings-section-heading"><Boxes size={17} /><div><strong>Interface density</strong><small>Adjust spacing for the current session.</small></div></div><div className="segmented-control">{(['comfortable', 'compact'] as const).map((density) => <button type="button" key={density} className={prefs.density === density ? 'selected' : ''} onClick={() => update('density', density)}>{density[0].toUpperCase() + density.slice(1)}</button>)}</div></Panel>
     <Panel className="settings-card"><div className="preference-row"><span><Activity size={17} /><span><strong>Reduced motion</strong><small>Limit interface transitions and movement.</small></span></span><button type="button" className={`switch${prefs.reducedMotion ? ' on' : ''}`} role="switch" aria-checked={prefs.reducedMotion} onClick={() => update('reducedMotion', !prefs.reducedMotion)}><i /></button></div></Panel>
-    <Panel className="settings-card"><div className="settings-section-heading"><KeyRound size={17} /><div><strong>Local Llama</strong><small>Use an Ollama endpoint reachable from this device. Desktop default is localhost; Android may use a trusted LAN address.</small></div></div><label className="field"><span className="field-label">OLLAMA URL</span><input value={ollamaUrl} onChange={(event) => setOllamaUrl(event.target.value)} placeholder="http://127.0.0.1:11434" /></label>{ollamaStatus && <p className="field-hint">{ollamaStatus}</p>}<div className="form-actions"><button type="button" className="button button-secondary" disabled={ollamaTesting} onClick={() => void testOllamaConnection()}>{ollamaTesting ? 'Testing…' : 'Test Local Llama'}</button><button type="button" className="button button-secondary" onClick={() => { localStorage.setItem('netguard_ollama_url', ollamaUrl.trim() || 'http://127.0.0.1:11434'); setOllamaSaved(true); window.setTimeout(() => setOllamaSaved(false), 1800); }}>{ollamaSaved ? 'Saved' : 'Save URL'}</button></div></Panel>
+    <Panel className="settings-card"><div className="settings-section-heading"><KeyRound size={17} /><div><strong>Llama 3.2</strong><small>Open-source Llama inference through Cloudflare Workers AI.</small></div></div>
+      <div className="session-security-status"><span className={`status-dot${llama?.available ? '' : ' status-dot-muted'}`} /> {llama?.available ? 'Available' : llama?.quota_exhausted ? 'Daily quota exhausted' : 'Unavailable'}</div>
+      {llama?.detail && <p className="field-hint">{llama.detail}</p>}
+      {llama?.disabled_until && <p className="field-hint">Automatically re-enabled after {new Date(llama.disabled_until).toLocaleString()}.</p>}
+      {providerError && <p className="inline-error">{providerError}</p>}
+      <button type="button" className="button button-secondary" onClick={() => void refreshAiStatus()}>Refresh AI status</button>
+    </Panel>
     <Panel className="settings-card"><div className="settings-section-heading"><KeyRound size={17} /><div><strong>Session security</strong><small>Authentication state is held in memory; the backend manages secure HttpOnly cookies.</small></div></div><div className="session-security-status"><span className={`status-dot${status === 'authenticated' ? '' : ' status-dot-muted'}`} /> {status === 'authenticated' ? 'Authenticated session active' : 'Session state unavailable'}</div></Panel>
     <p className="field-hint">Display preferences last for this browser tab. No authentication data is stored in browser storage.</p>
   </div>;
