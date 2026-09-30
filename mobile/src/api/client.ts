@@ -174,7 +174,7 @@ function normalizeScan(value: unknown): ScanRecord {
 
   return {
     ...record,
-    ai_mode: record.ai_mode === 'Local Llama' ? 'Llama 3.2' : record.ai_mode,
+    ai_mode: record.ai_mode === 'Local Llama' ? 'Llama 3.2' : typeof record.ai_mode === 'string' ? record.ai_mode : undefined,
     scan_id: scanId,
     ...(configurationId ? { configuration_id: configurationId } : {}),
     ...(Object.hasOwn(record, 'configuration') ? { configuration } : {}),
