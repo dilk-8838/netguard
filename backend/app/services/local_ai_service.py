@@ -180,7 +180,7 @@ VERIFICATION:
         ""
     )
 
-    ai_content = validate_ai_explanation(ai_content)
+    ai_content = validate_ai_explanation(ai_content, finding)
 
     return {
         "title": title,
