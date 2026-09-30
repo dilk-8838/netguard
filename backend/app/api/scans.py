@@ -16,6 +16,7 @@ from app.models.scan_configuration import ScanConfiguration
 from app.models.finding import Finding
 from app.api.auth import get_current_user
 from app.services.scan_service import process_configuration
+from app.scanner.applicability import control_applicability
 from app.services.report_pdf import build_scan_report_pdf
 
 
@@ -362,71 +363,78 @@ def evaluate_policy(
     )
 
     if not scan:
-        raise HTTPException(
-            status_code=404,
-            detail="Scan not found."
-        )
+        raise HTTPException(status_code=404, detail="Scan not found.")
 
     rule_ids = list(dict.fromkeys(request.rule_ids))
-
     if not rule_ids:
-        raise HTTPException(
-            status_code=400,
-            detail="Policy must contain at least one control."
-        )
+        raise HTTPException(status_code=400, detail="Policy must contain at least one control.")
 
-    invalid_rules = [
-        rule_id
-        for rule_id in rule_ids
-        if rule_id not in RULES
-    ]
-
+    invalid_rules = [rule_id for rule_id in rule_ids if rule_id not in RULES]
     if invalid_rules:
         raise HTTPException(
             status_code=400,
-            detail=(
-                "Unknown policy controls: "
-                + ", ".join(invalid_rules)
-            )
+            detail="Unknown policy controls: " + ", ".join(invalid_rules)
         )
 
-    findings = (
-        db.query(Finding)
-        .filter(Finding.scan_id == scan.id)
-        .all()
+    findings = db.query(Finding).filter(Finding.scan_id == scan.id).all()
+    findings_by_rule = {}
+    for finding in findings:
+        findings_by_rule.setdefault(finding.rule_id, []).append(finding)
+
+    scan_configuration = (
+        db.query(ScanConfiguration)
+        .filter(ScanConfiguration.scan_id == scan.id)
+        .first()
     )
 
-    findings_by_rule = {}
+    normalized = None
+    normalization_error = None
 
-    for finding in findings:
-        findings_by_rule.setdefault(
-            finding.rule_id,
-            []
-        ).append(finding)
+    if scan_configuration:
+        configuration = (
+            db.query(Configuration)
+            .filter(
+                Configuration.id == scan_configuration.configuration_id,
+                Configuration.user_id == current_user.id,
+            )
+            .first()
+        )
+        if configuration:
+            try:
+                normalized = process_configuration(configuration)["normalized"]
+            except HTTPException as exc:
+                normalization_error = str(exc.detail)
+            except Exception:
+                normalization_error = "Configuration could not be re-evaluated for policy applicability."
 
     results = []
-
     passed = 0
     failed = 0
+    unknown = 0
+    not_applicable = 0
 
     for rule_id in rule_ids:
         rule = RULES[rule_id]
+        matching_findings = findings_by_rule.get(rule_id, [])
 
-        matching_findings = findings_by_rule.get(
-            rule_id,
-            []
-        )
-
-        status = (
-            "Fail"
-            if matching_findings
-            else "Pass"
-        )
-
-        if status == "Pass":
-            passed += 1
-        else:
+        if matching_findings:
+            status = "Fail"
+            reason = "The deterministic scan produced one or more findings for this control."
             failed += 1
+        else:
+            applicability, reason = control_applicability(rule_id, normalized)
+
+            if applicability == "Assessable":
+                status = "Pass"
+                passed += 1
+            elif applicability == "Not Applicable":
+                status = "Not Applicable"
+                not_applicable += 1
+            else:
+                status = "Unknown"
+                unknown += 1
+                if normalization_error:
+                    reason = normalization_error
 
         results.append({
             "rule_id": rule_id,
@@ -436,26 +444,25 @@ def evaluate_policy(
             "framework": rule["framework"],
             "control": rule["control"],
             "status": status,
-            "occurrences": len(
-                matching_findings
-            )
+            "occurrences": len(matching_findings),
+            "reason": reason,
         })
 
-    total = len(rule_ids)
-
-    compliance_score = round(
-        (passed / total) * 100,
-        2
-    )
+    assessed = passed + failed
+    compliance_score = round((passed / assessed) * 100, 2) if assessed else None
 
     return {
         "policy_name": request.policy_name,
         "scan_id": scan.id,
         "scan_number": scan.user_scan_number,
-        "total_controls": total,
+        "total_controls": len(rule_ids),
+        "assessed_controls": assessed,
         "passed_controls": passed,
         "failed_controls": failed,
+        "unknown_controls": unknown,
+        "not_applicable_controls": not_applicable,
         "compliance_score": compliance_score,
+        "score_basis": "Pass / (Pass + Fail). Unknown and Not Applicable controls are excluded.",
         "results": results
     }
 
