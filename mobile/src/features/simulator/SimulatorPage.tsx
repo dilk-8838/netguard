@@ -9,13 +9,14 @@ function scoreAt(value: unknown, key: 'risk_score' | 'compliance_score'): unknow
 }
 
 export function SimulatorPage() {
+  const restored = (() => { try { return JSON.parse(sessionStorage.getItem('netguard.mobile.simulator.v2') || '{}'); } catch { return {}; } })();
   const [configs, setConfigs] = useState<ConfigurationRecord[]>([]);
-  const [configurationId, setConfigurationId] = useState('');
+  const [configurationId, setConfigurationId] = useState<string>(restored.configurationId || '');
   const [baselineDetails, setBaselineDetails] = useState<{ id: string; record: ConfigurationRecord } | null>(null);
   const [baselineLoading, setBaselineLoading] = useState(false);
   const [baselineError, setBaselineError] = useState<string | null>(null);
-  const [simulatedConfig, setSimulatedConfig] = useState('');
-  const [result, setResult] = useState<SimulatorResult | null>(null);
+  const [simulatedConfig, setSimulatedConfig] = useState<string>(restored.simulatedConfig || '');
+  const [result, setResult] = useState<SimulatorResult | null>(restored.result || null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +28,10 @@ export function SimulatorPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('netguard.mobile.simulator.v2', JSON.stringify({ configurationId, simulatedConfig, result })); } catch {}
+  }, [configurationId, simulatedConfig, result]);
 
   useEffect(() => {
     if (!configurationId) { setBaselineLoading(false); return; }
