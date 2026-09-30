@@ -7,9 +7,13 @@ RATE_LIMITS = {
     ("POST", "/api/auth/login"): (10, 60),
     ("POST", "/api/auth/register"): (10, 60),
     ("POST", "/api/configurations/upload"): (20, 60),
+    ("POST", "/api/configurations/bulk-upload"): (8, 60),
+    ("POST", "/api/scan-batches"): (10, 60),
     ("POST", "/api/scans"): (20, 60),
     ("POST", "/api/simulator"): (20, 60),
     ("GET", "/api/scans/"): (30, 60),
+    ("GET", "/api/scan-batches/"): (30, 60),
+    ("GET", "/api/ai/providers"): (30, 60),
 }
 
 
