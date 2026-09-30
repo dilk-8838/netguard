@@ -11,6 +11,7 @@ _BOUNDARY_PATTERNS = [
     re.compile(r"^hostname\s+\S+", re.IGNORECASE),
     re.compile(r"^set\s+system\s+host-name\s+\S+", re.IGNORECASE),
     re.compile(r"^set\s+deviceconfig\s+system\s+hostname\s+\S+", re.IGNORECASE),
+    re.compile(r"^config\s+system\s+global\s*$", re.IGNORECASE),
 ]
 
 
