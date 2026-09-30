@@ -5,7 +5,7 @@ import json
 from pydantic import BaseModel
 from app.scanner.rules import RULES
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
@@ -14,6 +14,7 @@ from app.models.configuration import Configuration
 from app.models.scan import Scan
 from app.models.scan_configuration import ScanConfiguration
 from app.models.finding import Finding
+from app.models.scan_batch import ScanBatch
 from app.api.auth import get_current_user
 from app.services.scan_service import process_configuration
 from app.scanner.applicability import control_applicability
@@ -292,8 +293,7 @@ def get_scan_findings(
         ]
     }
 
-# GET DASHBOARD SUMMARY
-@router.get("/dashboard")
+# GET DASHBOARD SU@router.get("/dashboard")
 def get_dashboard_summary(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -301,14 +301,10 @@ def get_dashboard_summary(
     summary = (
         db.query(
             func.count(Scan.id).label("total_scans"),
-            func.coalesce(
-                func.sum(Scan.total_findings),
-                0
-            ).label("total_findings"),
-            func.coalesce(
-                func.sum(Scan.high_findings),
-                0
-            ).label("high_findings")
+            func.coalesce(func.sum(Scan.total_findings), 0).label("total_findings"),
+            func.coalesce(func.sum(Scan.high_findings), 0).label("high_findings"),
+            func.avg(Scan.risk_score).label("average_security_score"),
+            func.avg(Scan.compliance_score).label("average_compliance_score"),
         )
         .filter(Scan.user_id == current_user.id)
         .one()
@@ -324,10 +320,73 @@ def get_dashboard_summary(
         .first()
     )
 
+    batch_summary = (
+        db.query(
+            func.count(ScanBatch.id).label("total_batches"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (ScanBatch.status.in_(["Queued", "Running"]), 1),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("active_batches"),
+            func.coalesce(func.sum(ScanBatch.total_items), 0).label("batch_devices"),
+        )
+        .filter(ScanBatch.user_id == current_user.id)
+        .one()
+    )
+
+    latest_batch = (
+        db.query(ScanBatch)
+        .filter(ScanBatch.user_id == current_user.id)
+        .order_by(ScanBatch.id.desc())
+        .first()
+    )
+
+    latest_scan_config = None
+    if latest_scan:
+        latest_scan_config = (
+            db.query(ScanConfiguration)
+            .filter(ScanConfiguration.scan_id == latest_scan.id)
+            .first()
+        )
+
     return {
         "total_scans": summary.total_scans,
         "total_findings": summary.total_findings,
         "high_findings": summary.high_findings,
+        "average_security_score": (
+            round(float(summary.average_security_score), 1)
+            if summary.average_security_score is not None
+            else None
+        ),
+        "average_compliance_score": (
+            round(float(summary.average_compliance_score), 1)
+            if summary.average_compliance_score is not None
+            else None
+        ),
+        "enterprise": {
+            "total_batches": batch_summary.total_batches,
+            "active_batches": batch_summary.active_batches,
+            "total_devices_queued": batch_summary.batch_devices,
+            "latest_batch": (
+                {
+                    "batch_id": latest_batch.id,
+                    "status": latest_batch.status,
+                    "ai_mode": latest_batch.ai_mode,
+                    "total_items": latest_batch.total_items,
+                    "completed_items": latest_batch.completed_items,
+                    "failed_items": latest_batch.failed_items,
+                    "created_at": latest_batch.created_at,
+                    "started_at": latest_batch.started_at,
+                    "completed_at": latest_batch.completed_at,
+                }
+                if latest_batch
+                else None
+            ),
+        },
         "latest_scan": (
             {
                 "scan_id": latest_scan.id,
@@ -339,12 +398,16 @@ def get_dashboard_summary(
                 "high_findings": latest_scan.high_findings,
                 "medium_findings": latest_scan.medium_findings,
                 "low_findings": latest_scan.low_findings,
-                "completed_at": latest_scan.completed_at
+                "completed_at": latest_scan.completed_at,
+                "vendor": latest_scan_config.vendor if latest_scan_config else None,
+                "device_name": latest_scan_config.device_name if latest_scan_config else None,
             }
             if latest_scan
             else None
         )
     }
+
+   }
 
 @router.post("/{scan_id}/policy-evaluation")
 def evaluate_policy(
