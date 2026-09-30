@@ -36,7 +36,8 @@ class LocalAIResultRequest(BaseModel):
 
 ALLOWED_AI_MODES = {
     "None",
-    "Local Llama",
+    "Local Llama",  # legacy stored mode
+    "Llama 3.2",
     "NVIDIA NIM"
 }
 
@@ -79,14 +80,14 @@ def get_db():
 @router.post("")
 def create_scan(
     configuration_id: int,
-    ai_mode: str = "Local Llama",
+    ai_mode: str = "Llama 3.2",
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     if ai_mode not in ALLOWED_AI_MODES:
         raise HTTPException(
             status_code=400,
-            detail="Invalid AI mode. Use 'None', 'Local Llama', or 'NVIDIA NIM'."
+            detail="Invalid AI mode. Use 'None', 'Llama 3.2', or 'NVIDIA NIM'."
     )
     configuration = (
         db.query(Configuration)
@@ -1037,33 +1038,12 @@ def get_finding_ai_analysis(
             finding_data
         )
 
-    elif selected_mode == "Local Llama":
-        from app.services.local_ai_service import (
-            build_local_ai_request,
-            generate_local_finding_explanation,
+    elif selected_mode in {"Local Llama", "Llama 3.2"}:
+        from app.services.cloudflare_llama_service import (
+            generate_cloudflare_llama_explanation,
         )
 
-        try:
-            explanation = generate_local_finding_explanation(finding_data)
-        except HTTPException as exc:
-            if exc.status_code != 503:
-                raise
-
-            local_request = build_local_ai_request(finding_data)
-            return {
-                "scan_id": scan.id,
-                "scan_number": scan.user_scan_number,
-                "finding_id": finding.id,
-                "rule_id": finding.rule_id,
-                "ai_mode": selected_mode,
-                "cached": False,
-                "requires_local_ollama": True,
-                "local_ollama": {
-                    "model": local_request["model"],
-                    "system_prompt": local_request["system_prompt"],
-                    "user_prompt": local_request["user_prompt"],
-                },
-            }
+        explanation = generate_cloudflare_llama_explanation(finding_data)
 
     else:
         raise HTTPException(
@@ -1141,9 +1121,9 @@ def get_ai_analysis(
             generate_nvidia_finding_explanation
         )
 
-    elif selected_mode == "Local Llama":
-        from app.services.local_ai_service import (
-            generate_local_finding_explanation
+    elif selected_mode in {"Local Llama", "Llama 3.2"}:
+        from app.services.cloudflare_llama_service import (
+            generate_cloudflare_llama_explanation
         )
 
     else:
@@ -1170,7 +1150,7 @@ def get_ai_analysis(
             )
 
         else:
-            explanation = generate_local_finding_explanation(
+            explanation = generate_cloudflare_llama_explanation(
                 finding_data
             )
 
