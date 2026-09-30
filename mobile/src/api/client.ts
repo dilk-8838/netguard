@@ -298,6 +298,19 @@ export const api = {
     return response.blob();
   },
 
+  listScanBatches: async () => {
+    const rows = await requestJson<unknown>('/api/scan-batches');
+    return asArray(rows, 'scan batches').map((row) => {
+      const record = asRecord(row, 'scan batch');
+      return {
+        ...record,
+        batch_id: requiredId(record.batch_id, 'batch_id'),
+        completed_items: Number(record.completed_items ?? 0),
+        failed_items: Number(record.failed_items ?? 0),
+        total_items: Number(record.total_items ?? 0),
+      } as ScanBatchRecord;
+    });
+  },
   createScanBatch: async (configurationIds: string[], aiMode: 'None' | 'Local Llama' | 'NVIDIA NIM') => {
     const payload = await requestJson<unknown>('/api/scan-batches', {
       method: 'POST',
@@ -305,6 +318,14 @@ export const api = {
     });
     const record = asRecord(payload, 'scan batch');
     return { ...record, batch_id: requiredId(record.batch_id, 'batch_id') } as ScanBatchRecord;
+  },
+  getScanBatchReportPdf: async (batchId: string) => {
+    const response = await fetch(`${API_BASE_URL}/api/scan-batches/${encode(batchId)}/report.pdf`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new ApiError('The batch PDF report could not be generated.', response.status);
+    return response.blob();
   },
   getScanBatch: async (batchId: string) => {
     const record = asRecord(await requestJson<unknown>(`/api/scan-batches/${encode(batchId)}`), 'scan batch');
