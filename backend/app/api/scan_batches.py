@@ -586,6 +586,9 @@ def get_scan_batch_report_pdf(
             "security_score": scan.risk_score if scan else None,
             "compliance_score": scan.compliance_score if scan else None,
             "total_findings": scan.total_findings if scan else None,
+            "high_findings": scan.high_findings if scan else None,
+            "medium_findings": scan.medium_findings if scan else None,
+            "low_findings": scan.low_findings if scan else None,
             "error_message": item.error_message,
         })
 
