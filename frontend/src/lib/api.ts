@@ -152,6 +152,7 @@ export const api={
   list:()=>request<ScanBatch[]>('/api/scan-batches'),
   create:(configuration_ids:number[],ai_mode:AIMode)=>request<ScanBatch>('/api/scan-batches',{method:'POST',body:JSON.stringify({configuration_ids,ai_mode})}),
   get:(id:number)=>request<ScanBatch>(`/api/scan-batches/${id}`),
+  resume:(id:number)=>request<{batch_id:number;status:string;message:string}>(`/api/scan-batches/${id}/resume`,{method:'POST'}),
   reportPdf:async(id:number)=>{
    const res=await fetch(`${BASE}/api/scan-batches/${id}/report.pdf`,{credentials:'include',cache:'no-store'});
    if(!res.ok) throw new Error('Unable to generate batch PDF report.');
