@@ -19,6 +19,8 @@ from app.api.auth import get_current_user
 ALLOWED_EXTENSIONS = {".txt", ".cfg", ".conf"}
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+MAX_BULK_FILES = 500
+MAX_BULK_TOTAL_SIZE = 100 * 1024 * 1024  # 100 MB
 
 SAFE_FILENAME_PATTERN = re.compile(
     r"^[A-Za-z0-9._-]+$"
@@ -141,6 +143,143 @@ async def upload_configuration(
     "selected_vendor": configuration.selected_vendor,
     "created_at": configuration.created_at
 }
+
+@router.post("/bulk-upload")
+async def bulk_upload_configurations(
+    files: list[UploadFile] = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not files:
+        raise HTTPException(status_code=400, detail="No files selected.")
+
+    if len(files) > MAX_BULK_FILES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"A bulk upload can contain at most {MAX_BULK_FILES} files."
+        )
+
+    prepared = []
+    total_size = 0
+
+    for file in files:
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="One or more files have no filename.")
+
+        original_filename = os.path.basename(file.filename)
+        extension = os.path.splitext(original_filename)[1].lower()
+
+        if not SAFE_FILENAME_PATTERN.fullmatch(original_filename):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid filename: {original_filename}"
+            )
+
+        if extension not in ALLOWED_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type: {original_filename}"
+            )
+
+        file_content = await file.read()
+
+        if not file_content:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Uploaded file is empty: {original_filename}"
+            )
+
+        if len(file_content) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File exceeds the 5 MB limit: {original_filename}"
+            )
+
+        total_size += len(file_content)
+        if total_size > MAX_BULK_TOTAL_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Bulk upload exceeds the 100 MB total limit."
+            )
+
+        config_text = file_content.decode("utf-8", errors="ignore")
+        file_hash = hashlib.sha256(file_content).hexdigest()
+        vendor_result = detect_vendor(config_text)
+
+        prepared.append({
+            "filename": original_filename,
+            "extension": extension,
+            "file_size": len(file_content),
+            "file_hash": file_hash,
+            "config_text": config_text,
+            "detected_vendor": vendor_result["vendor"],
+        })
+
+    results = []
+
+    for item in prepared:
+        existing = (
+            db.query(Configuration)
+            .filter(
+                Configuration.user_id == current_user.id,
+                Configuration.file_hash == item["file_hash"]
+            )
+            .order_by(Configuration.created_at.desc())
+            .first()
+        )
+
+        encrypted_config = encrypt_config_text(item["config_text"])
+        storage_path = f"encrypted-db://{uuid.uuid4().hex}"
+
+        if existing:
+            configuration = existing
+            if (
+                configuration.storage_path
+                and not configuration.storage_path.startswith("encrypted-db://")
+                and os.path.exists(configuration.storage_path)
+            ):
+                try:
+                    os.remove(configuration.storage_path)
+                except OSError:
+                    pass
+
+            configuration.filename = item["filename"]
+            configuration.storage_path = storage_path
+            configuration.file_size = item["file_size"]
+            configuration.config_text = None
+            configuration.config_ciphertext = encrypted_config
+            configuration.detected_vendor = item["detected_vendor"]
+        else:
+            configuration = Configuration(
+                user_id=current_user.id,
+                filename=item["filename"],
+                storage_path=storage_path,
+                file_hash=item["file_hash"],
+                file_size=item["file_size"],
+                config_text=None,
+                config_ciphertext=encrypted_config,
+                detected_vendor=item["detected_vendor"],
+            )
+            db.add(configuration)
+
+        db.flush()
+
+        results.append({
+            "configuration_id": configuration.id,
+            "filename": configuration.filename,
+            "file_size": configuration.file_size,
+            "file_hash": configuration.file_hash,
+            "detected_vendor": configuration.detected_vendor,
+        })
+
+    db.commit()
+
+    return {
+        "uploaded": len(results),
+        "total_bytes": total_size,
+        "configurations": results,
+    }
+
 
 @router.get("")
 def get_configurations(
