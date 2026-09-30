@@ -32,6 +32,12 @@ if "config_text" not in configuration_columns:
             text("ALTER TABLE configurations ADD COLUMN config_text TEXT")
         )
 
+if "config_ciphertext" not in configuration_columns:
+    with engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE configurations ADD COLUMN config_ciphertext TEXT")
+        )
+
 
 app = FastAPI(
     title="NetGuard API",
