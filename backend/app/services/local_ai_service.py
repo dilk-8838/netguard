@@ -62,7 +62,7 @@ def limit_text(value: str, max_length: int = 4000) -> str:
 
     return value[:max_length] + "\n[Content truncated by NetGuard]"
 
-def generate_local_finding_explanation(finding: dict) -> dict:
+def build_local_ai_request(finding: dict) -> dict:
     title = limit_text(
         finding.get("title", "Security finding"),
         500
