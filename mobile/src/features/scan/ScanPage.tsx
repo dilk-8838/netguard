@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
-import { Check, ChevronRight, FileText, LoaderCircle, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
+import { Check, ChevronRight, FileText, LoaderCircle, RefreshCw, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { ConfigurationRecord, ScanBatchRecord, ScanRecord } from '../../api/types';
