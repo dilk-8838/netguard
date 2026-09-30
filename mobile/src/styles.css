@@ -63,6 +63,14 @@
   color-scheme: light;
 }
 
+:root[data-native-platform="android"] {
+  /* Android WebView can report a zero CSS safe-area even while edge-to-edge
+     system bars are active. Keep a conservative status-bar inset; devices
+     that expose a larger env() inset still win through max(). */
+  --safe-area-inset-top: max(env(safe-area-inset-top, 0px), 24px);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 * { box-sizing: border-box; }
 html { min-width: 320px; min-height: 100%; background: var(--bg); scroll-behavior: smooth; }
 body { min-width: 320px; min-height: 100vh; min-height: 100dvh; margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden; }
