@@ -58,7 +58,7 @@ def parse_cisco_config(config_text: str) -> dict:
             current_interface = {
                 "name": interface_match.group(1),
                 "ip_address": None,
-                "enabled": False,
+                "enabled": None,
                 "cdp": None
         }
 
