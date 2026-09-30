@@ -12,6 +12,8 @@ export function HistoryPage() {
   const [batches, setBatches] = useState<ScanBatchRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [expandedBatchId, setExpandedBatchId] = useState<string>('');
+  const [batchDetail, setBatchDetail] = useState<ScanBatchRecord | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -25,6 +27,18 @@ export function HistoryPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function toggleBatchResults(batch: ScanBatchRecord) {
+    if (expandedBatchId === batch.batch_id) {
+      setExpandedBatchId('');
+      setBatchDetail(null);
+      return;
+    }
+    setExpandedBatchId(batch.batch_id);
+    setError(null);
+    try { setBatchDetail(await api.getScanBatch(batch.batch_id)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Batch results could not be loaded.'); }
+  }
 
   async function shareBatchReport(batch: ScanBatchRecord) {
     try {
@@ -60,7 +74,16 @@ export function HistoryPage() {
           <h3>{batch.total_items} device configurations</h3>
           <div className="history-score-row"><span>Completed <strong>{batch.completed_items || 0}</strong></span><span>Failed <strong>{batch.failed_items || 0}</strong></span><span>AI <strong>{batch.ai_mode}</strong></span></div>
           <small className="history-time"><Clock3 size={13} /> {formatTimestamp(batch.completed_at || batch.created_at)}</small>
-          <button className="button button-secondary button-small" type="button" disabled={!['Completed','Partial','Failed'].includes(batch.status)} onClick={() => void shareBatchReport(batch)}><Share2 size={14} /> Share PDF</button>
+          <div className="form-actions">
+            <button className="button button-secondary button-small" type="button" onClick={() => void toggleBatchResults(batch)}>{expandedBatchId === batch.batch_id ? 'Hide results' : 'Device results'}</button>
+            <button className="button button-secondary button-small" type="button" disabled={!['Completed','Partial','Failed'].includes(batch.status)} onClick={() => void shareBatchReport(batch)}><Share2 size={14} /> Share PDF</button>
+          </div>
+          {expandedBatchId === batch.batch_id && batchDetail?.items && <div className="result-list">{batchDetail.items.map((item, index) => <Panel className="compact-finding" key={(item.configuration_id || 'config') + '-' + index}>
+            <div className="finding-summary-top"><span className="rule-code">{item.vendor || 'Unknown vendor'}</span><StatusBadge status={item.status} /></div>
+            <strong>{item.device_name || item.filename || 'Unnamed device'}</strong>
+            <div className="result-meta"><span>Security {displayValue(item.security_score)}</span><span>Compliance {displayValue(item.compliance_score)}</span><span>{displayValue(item.total_findings)} findings</span></div>
+            {item.scan_id && <Link className="text-link" to={`/scans/${encodeURIComponent(item.scan_id)}`}>Open scan <ArrowRight size={14} /></Link>}
+          </Panel>)}</div>}
         </div>
       </Panel>)}</div>
     </section>}
