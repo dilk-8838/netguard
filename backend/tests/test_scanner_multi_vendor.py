@@ -89,3 +89,33 @@ def test_policy_unknown_when_cross_vendor_state_is_not_observed():
     normalized = normalize_generic(parse_juniper_config("set system host-name j1"))
     status, _ = control_applicability("TELNET-001", normalized)
     assert status == "Unknown"
+
+
+def test_juniper_interface_state_is_unknown_without_explicit_state():
+    parsed = parse_juniper_config(
+        "set interfaces ge-0/0/0 unit 0 family inet address 192.0.2.1/24"
+    )
+    assert parsed["interfaces"][0]["enabled"] is None
+
+
+def test_juniper_interface_disable_is_explicit():
+    parsed = parse_juniper_config(
+        "set interfaces ge-0/0/0 disable\n"
+        "set interfaces ge-0/0/0 unit 0 family inet address 192.0.2.1/24"
+    )
+    assert parsed["interfaces"][0]["enabled"] is False
+
+
+def test_palo_alto_interface_state_is_unknown_without_disable_flag():
+    parsed = parse_palo_alto_config(
+        "set network interface ethernet ethernet1/1 layer3 ip 192.0.2.1/24"
+    )
+    assert parsed["interfaces"][0]["enabled"] is None
+
+
+def test_fortinet_interface_evidence_is_recorded():
+    parsed = parse_fortinet_config(
+        'config system interface\n edit "wan1"\n  set ip 192.0.2.1 255.255.255.0\n  set status down\n next\nend'
+    )
+    assert parsed["interfaces"][0]["enabled"] is False
+    assert "interface:wan1:state" in parsed["evidence"]
