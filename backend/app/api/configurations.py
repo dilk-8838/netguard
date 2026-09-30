@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.models.configuration import Configuration
 from app.models.scan_configuration import ScanConfiguration
+from app.models.scan_batch_item import ScanBatchItem
 from app.models.user import User
 from app.api.auth import get_current_user
 
@@ -417,35 +418,48 @@ def delete_configuration(
     )
 
     if not configuration:
-        raise HTTPException(
-            status_code=404,
-            detail="Configuration not found."
-        )
+        raise HTTPException(status_code=404, detail="Configuration not found.")
 
-    existing_scan = (
+    linked_scan = (
         db.query(ScanConfiguration)
-        .filter(
-            ScanConfiguration.configuration_id == configuration.id
-        )
+        .filter(ScanConfiguration.configuration_id == configuration.id)
+        .first()
+    )
+    linked_batch = (
+        db.query(ScanBatchItem)
+        .filter(ScanBatchItem.configuration_id == configuration.id)
         .first()
     )
 
-    if existing_scan:
-        raise HTTPException(
-            status_code=409,
-            detail="Configuration cannot be deleted because it is linked to an existing scan."
-        )
-
     if (
         configuration.storage_path
-        and not configuration.storage_path.startswith("encrypted-db://")
+        and not configuration.storage_path.startswith(("encrypted-db://", "deleted://"))
         and os.path.exists(configuration.storage_path)
     ):
-        os.remove(configuration.storage_path)
+        try:
+            os.remove(configuration.storage_path)
+        except OSError:
+            pass
+
+    if linked_scan or linked_batch:
+        # Preserve referential integrity for historical scan/batch records,
+        # but remove the reusable uploaded configuration contents.
+        configuration.config_text = None
+        configuration.config_ciphertext = None
+        configuration.storage_path = f"deleted://{uuid.uuid4().hex}"
+        db.commit()
+
+        return {
+            "message": "Configuration content deleted. Historical scan metadata was retained.",
+            "content_deleted": True,
+            "metadata_retained": True,
+        }
 
     db.delete(configuration)
     db.commit()
 
     return {
-        "message": "Configuration deleted successfully."
+        "message": "Configuration deleted successfully.",
+        "content_deleted": True,
+        "metadata_retained": False,
     }
