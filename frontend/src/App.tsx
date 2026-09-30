@@ -284,6 +284,23 @@ function DashboardPage(){
           </div>
         </section>
 
+        {data.enterprise&&<section className="panel dashboard-enterprise">
+          <div className="section-heading">
+            <div><span className="eyebrow">ENTERPRISE AUDITS</span><h2>Batch operations</h2></div>
+            <NavLink className="secondary" to="/history">Open batch history</NavLink>
+          </div>
+          <div className="metric-grid">
+            <div className="metric"><small>TOTAL BATCHES</small><strong>{data.enterprise.total_batches}</strong><span>Persistent enterprise audits</span></div>
+            <div className="metric"><small>ACTIVE BATCHES</small><strong>{data.enterprise.active_batches}</strong><span>{data.enterprise.active_batches?'Processing continues in background':'No queued or running batches'}</span></div>
+            <div className="metric"><small>DEVICES QUEUED</small><strong>{data.enterprise.total_devices_queued}</strong><span>Across all enterprise batches</span></div>
+            <div className="metric"><small>AVERAGE SECURITY</small><strong>{data.average_security_score??'—'}</strong><span>Across scored device scans</span></div>
+          </div>
+          {data.enterprise.latest_batch&&<div className="operation-progress">
+            <div><b>Latest batch #{data.enterprise.latest_batch.batch_id} · {data.enterprise.latest_batch.status}</b><small>{data.enterprise.latest_batch.completed_items??0} completed · {data.enterprise.latest_batch.failed_items??0} failed · {data.enterprise.latest_batch.total_items} total</small></div>
+            <NavLink className="secondary" to="/history">View results</NavLink>
+          </div>}
+        </section>}
+
         <div className="dashboard-principle-heading">
           <div>
             <span className="eyebrow">NETGUARD PRINCIPLE</span>
