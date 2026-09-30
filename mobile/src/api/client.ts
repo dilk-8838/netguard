@@ -25,11 +25,17 @@ export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || 'http://127.0
 
 export class ApiError extends Error {
   readonly status?: number;
+  readonly code?: string;
+  readonly quotaExhausted?: boolean;
+  readonly disabledUntil?: string | null;
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, detail?: ApiRecord) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = typeof detail?.code === 'string' ? detail.code : undefined;
+    this.quotaExhausted = detail?.quota_exhausted === true;
+    this.disabledUntil = typeof detail?.disabled_until === 'string' ? detail.disabled_until : null;
   }
 }
 
@@ -53,17 +59,32 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
     let message = response.status === 401
       ? 'Your session is not authenticated.'
       : `The NetGuard API returned HTTP ${response.status}.`;
+    let structuredDetail: ApiRecord | undefined;
 
     try {
       const payload = await response.clone().json() as { detail?: unknown };
       if (typeof payload.detail === 'string' && payload.detail.trim()) {
         message = payload.detail;
+      } else if (payload.detail && typeof payload.detail === 'object' && !Array.isArray(payload.detail)) {
+        structuredDetail = payload.detail as ApiRecord;
+        if (typeof structuredDetail.message === 'string' && structuredDetail.message.trim()) {
+          message = structuredDetail.message;
+        }
       }
     } catch {
       // Keep the status-based fallback when the response has no JSON detail.
     }
 
-    throw new ApiError(message, response.status);
+    if (structuredDetail?.quota_exhausted === true || structuredDetail?.code === 'LLAMA_DAILY_QUOTA_EXHAUSTED') {
+      try {
+        if (typeof structuredDetail.disabled_until === 'string') {
+          sessionStorage.setItem('netguard.llama.disabled_until', structuredDetail.disabled_until);
+        }
+        window.dispatchEvent(new CustomEvent('netguard:llama-quota', { detail: structuredDetail }));
+      } catch {}
+    }
+
+    throw new ApiError(message, response.status, structuredDetail);
   }
   if (response.status === 204) return undefined as T;
   const text = await response.text();
@@ -304,25 +325,6 @@ export const api = {
   deleteConfiguration: (id: string) => requestJson<void>(`/api/configurations/${encode(id)}`, { method: 'DELETE' }),
 
   getAiProviders: () => requestJson<unknown>('/api/ai/providers'),
-  testLocalOllama: async (url?: string) => {
-    const base = (url || localStorage.getItem('netguard_ollama_url') || 'http://127.0.0.1:11434').trim().replace(/\/+$/, '');
-    let response: Response;
-    try {
-      response = await fetch(base + '/api/tags', { method: 'GET', cache: 'no-store' });
-    } catch {
-      throw new ApiError('Could not reach Ollama from this device. Check the URL, Ollama service, and allowed origins.');
-    }
-    if (!response.ok) throw new ApiError('Ollama returned HTTP ' + response.status + '.', response.status);
-    const data = asRecord(await response.json(), 'Ollama model list');
-    const models = Array.isArray(data.models)
-      ? data.models.map((item) => {
-          const model = typeof item === 'object' && item !== null ? (item as ApiRecord).model ?? (item as ApiRecord).name : '';
-          return String(model || '');
-        }).filter(Boolean)
-      : [];
-    const model = 'llama3.2:3b';
-    return { ok: models.some((name) => name === model || name.startsWith(model)), model, models };
-  },
   getDashboard: async () => normalizeDashboard(await requestJson<BackendDashboardResponse>('/api/scans/dashboard')),
   getScans: async () => asArray(await requestJson<unknown>('/api/scans'), 'scans').map((scan) => normalizeScan(scan as BackendScanRecord)),
   getScan: async (scanId: string) => normalizeScan(await requestJson<BackendScanRecord>(`/api/scans/${encode(scanId)}`)),
