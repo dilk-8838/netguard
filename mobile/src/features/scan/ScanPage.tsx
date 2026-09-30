@@ -23,6 +23,7 @@ export function ScanPage() {
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [detectedVendor, setDetectedVendor] = useState<string | null>(null);
   const [mode, setMode] = useState<AiMode>('None');
+  const [providerStatus, setProviderStatus] = useState<any>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -43,6 +44,9 @@ export function ScanPage() {
     finally { setLoadingConfigs(false); }
   }, []);
   useEffect(() => { void loadConfigs(); }, [loadConfigs]);
+  useEffect(() => {
+    api.getAiProviders().then(setProviderStatus).catch(() => setProviderStatus(null));
+  }, []);
 
   const selected = useMemo(() => configs.find((item) => configId(item) === selectedId) ?? null, [configs, selectedId]);
 
@@ -199,6 +203,7 @@ export function ScanPage() {
         <span className="upload-icon"><UploadCloud size={23} /></span>
         <strong>{uploading ? 'Uploading configuration…' : 'Choose configuration file'}</strong>
         <small>Supported: .txt, .cfg, .conf <span>·</span> Single config 5 MB <span>·</span> Multi-device bundle up to 100 MB</small>
+        <small>Generic bundle delimiter: ===== NETGUARD DEVICE: device-name =====</small>
       </label>
       {uploading && <LoadingState label="Uploading through the configuration API…" />}
       {fileLabel && <div className="file-summary"><FileText size={17} /><div><strong>{fileLabel}</strong><small>{fileSize === null ? 'Size unavailable' : `${(fileSize / 1024).toFixed(1)} KB`} {detectedVendor && `· ${detectedVendor} detected`}</small></div><Check size={16} className="file-check" /></div>}
@@ -243,10 +248,13 @@ export function ScanPage() {
     <Panel className="scan-step-panel">
       <div className="step-heading"><span className="step-index">02</span><div><p className="eyebrow">STEP 2</p><h2>Choose AI provider</h2></div></div>
       <div className="ai-mode-list">
-        {AI_MODES.map((option) => <button type="button" key={option} className={`ai-mode-card${mode === option ? ' selected' : ''}`} onClick={() => setMode(option)}>
-          <span className={`radio-mark${mode === option ? ' checked' : ''}`}>{mode === option && <Check size={12} />}</span>
-          <span><strong>{option}</strong><small>{option === 'None' ? 'Deterministic findings only' : 'Generate explanation after findings exist'}</small></span>
-        </button>)}
+        {AI_MODES.map((option) => {
+          const localUnavailable = option === 'Local Llama' && providerStatus?.local_llama?.available === false;
+          return <button type="button" key={option} className={`ai-mode-card${mode === option ? ' selected' : ''}`} onClick={() => !localUnavailable && setMode(option)} disabled={localUnavailable}>
+            <span className={`radio-mark${mode === option ? ' checked' : ''}`}>{mode === option && <Check size={12} />}</span>
+            <span><strong>{option}</strong><small>{localUnavailable ? 'Private Ollama endpoint unavailable' : option === 'None' ? 'Deterministic findings only' : 'Generate explanation after findings exist'}</small></span>
+          </button>;
+        })}
       </div>
       <div className="principle-note"><ShieldCheck size={16} /><span>Security findings are generated deterministically. AI is used only for explanation.</span></div>
     </Panel>
