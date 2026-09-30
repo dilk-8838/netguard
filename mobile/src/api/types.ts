@@ -233,3 +233,30 @@ export interface PolicyPack {
   rule_ids: string[];
   updated_at: string;
 }
+
+
+export interface BulkUploadResponse extends ApiRecord {
+  uploaded: number;
+  total_bytes: number;
+  configurations: ConfigurationRecord[];
+}
+
+export interface ScanBatchItem extends ApiRecord {
+  configuration_id: string;
+  scan_id?: string;
+  status: string;
+  error_message?: string | null;
+}
+
+export interface ScanBatchRecord extends ApiRecord {
+  batch_id: string;
+  status: string;
+  ai_mode: string;
+  total_items: number;
+  completed_items: number;
+  failed_items: number;
+  created_at?: string;
+  started_at?: string;
+  completed_at?: string;
+  items?: ScanBatchItem[];
+}
