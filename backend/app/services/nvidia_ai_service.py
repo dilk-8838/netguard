@@ -2,6 +2,7 @@ from fastapi import HTTPException
 from openai import OpenAI
 
 from app.core.config import settings
+from app.services.ai_validation import validate_ai_explanation
 
 
 MODEL_NAME = "nvidia/nemotron-3-super-120b-a12b"
@@ -193,11 +194,7 @@ VERIFICATION:
 
     ai_content = response.choices[0].message.content
 
-    if not ai_content:
-        raise HTTPException(
-            status_code=503,
-            detail="NVIDIA AI service returned an empty response."
-        )
+    ai_content = validate_ai_explanation(ai_content)
 
     return {
         "title": title,
