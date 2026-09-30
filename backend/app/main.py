@@ -47,7 +47,7 @@ if "config_ciphertext" not in configuration_columns:
 
 app = FastAPI(
     title="NetGuard API",
-    description="AI-Powered Network Security Compliance Auditor",
+    description="Deterministic Network Security Compliance Auditor with optional AI explanations",
     version="1.0.0"
 )
 
@@ -59,6 +59,7 @@ default_cors_origins = [
     "https://localhost",
     "capacitor://localhost",
     "https://netguard-ivory.vercel.app",
+    "https://netguard-lrde.vercel.app",
 ]
 
 extra_cors_origins = [
@@ -126,6 +127,9 @@ async def security_middleware(
 
     response = await call_next(request)
 
+    if session_token:
+        response.headers["Cache-Control"] = "no-store"
+
     # Prevent browsers from guessing content types.
     response.headers["X-Content-Type-Options"] = "nosniff"
 
@@ -160,16 +164,20 @@ def root():
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "healthy"}
-
-
-@app.get("/api/database-test")
-def database_test():
-    with engine.connect() as connection:
-        result = connection.execute(text("SELECT 1"))
-        value = result.scalar()
-
-    return {
-        "database": "connected",
-        "test": value
-    }
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return {
+            "status": "healthy",
+            "database": "connected",
+            "version": app.version,
+        }
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "degraded",
+                "database": "unavailable",
+                "version": app.version,
+            },
+        )
