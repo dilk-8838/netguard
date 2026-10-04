@@ -109,11 +109,18 @@ async def security_middleware(
 
     if request.method in {"POST", "PUT", "PATCH", "DELETE"} and session_token:
         origin = request.headers.get("origin")
+        native_client = request.headers.get("x-netguard-client", "").strip().lower()
 
-        # The production frontend (Vercel) and API (Render) intentionally use
-        # different origins. Protect state-changing requests by requiring the
-        # browser Origin to match an explicitly trusted NetGuard frontend.
-        if not origin or origin not in allowed_cors_origins:
+        # Browser requests must come from an explicitly trusted NetGuard
+        # frontend. Capacitor's native WebView can omit or rewrite Origin on
+        # authenticated requests, so the Android app identifies itself with a
+        # dedicated client header. A hostile website cannot use this as a CSRF
+        # bypass because sending a custom header cross-origin requires a CORS
+        # preflight, which is still restricted to allowed_cors_origins above.
+        trusted_browser_origin = bool(origin and origin in allowed_cors_origins)
+        trusted_native_client = native_client == "android"
+
+        if not trusted_browser_origin and not trusted_native_client:
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Request origin is not allowed."}
